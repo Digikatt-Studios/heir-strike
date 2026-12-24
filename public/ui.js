@@ -165,6 +165,7 @@ globalThis.HeirUI = (() => {
     const button = $('open-options'), panel = $('options');
     if (panel.hidden === !open) return;
     panel.hidden = !open;
+    HeirSound.play(open ? 'open' : 'close');
     button.setAttribute('aria-expanded', String(open));
     if (!open && panel.contains(document.activeElement)) button.focus();
   };
