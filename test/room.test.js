@@ -147,3 +147,10 @@ test('names are fixed during a match and open again once it is won', t => {
   rename(room, a, 'Champion');
   assert.equal(names(room)[0], 'Champion');
 });
+
+test('a host who leaves tells everyone, and the room is empty', t => {
+  const { heirs, room } = setup(t, 3);
+  room.close('Closed.');
+  for (const h of heirs) assert.deepEqual(h.got.at(-1), { type: 'reject', reason: 'Closed.' });
+  assert.equal(room.players.size, 0);
+});

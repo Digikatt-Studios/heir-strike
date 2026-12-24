@@ -77,6 +77,12 @@ globalThis.HeirRoom = (() => {
       this.broadcast();
     }
 
+    // The host is leaving, and the room goes with them.
+    close(reason) {
+      for (const ws of this.players.keys()) try { ws.send(JSON.stringify({ type: 'reject', reason })); } catch {}
+      this.players.clear();
+    }
+
     // The player's own 1/60 s steps: runs of [count, buttons, slot], ending at their step number seq. Messages may be
     // lost or overtake each other, so each one repeats every step we have not confirmed and we skip those we know.
     command(p, msg) {
