@@ -94,7 +94,7 @@ function hostRoom(code,tries=3){if(!openSession(code))return;const rules=new Hei
 function joinRoom(code){if(!openSession(code))return;session=HeirNet.join(code,{onOpen(link){wire=link;link.onmessage=raw=>{if(wire===link)receive(raw)};link.onclose=()=>{if(wire===link)backToLobby('Lost the connection to the host. Join again if the room is still open.')};sayHello()},
   onFail(why){session=null;showMsg(why==='no-room'?'No open room with that code. The host has to keep the game open.':'Could not reach the host. Check your internet and try again.')}})}
 // Also fills in the title screen, so the next room starts with the new name.
-function rename(name){document.getElementById('name').value=name;send('rename',{name})}
+function rename(name){document.getElementById('name').value=name;send('rename',{name});HeirSound.play('pick')}
 function sayHello(){send('join',{v:Sim.PROTOCOL,name:document.getElementById('name').value.trim()||names[Math.floor(Math.random()*4)]+' Heir'})}
 function leaveRoom(){const old=session;session=null;wire=null;room='';old?.close()}
 function backToLobby(why){leaveRoom();started=false;resetArena();resetNet();['room','result'].forEach(id=>document.getElementById(id).classList.remove('show'));document.getElementById('lobby').classList.add('show');document.getElementById('phase').textContent='';HeirUI.party([]);HeirUI.roster([]);HeirUI.clock(null);showMsg(why)}

@@ -103,10 +103,13 @@ globalThis.HeirSound = (() => {
     if (button && !button.matches(OWN)) api.play(button.matches('.main') ? 'main' : 'press');
   }, true);
   const tick = el => { if (el?.closest(MENUS)) api.play('tick'); };
-  addEventListener('pointerover', e => {
-    const button = e.target.closest?.('button:enabled');
-    if (e.pointerType === 'mouse' && button && !button.contains(e.relatedTarget)) tick(button);
-  });
+  // Only when the mouse went there: a button that appears under a resting mouse stays quiet.
+  let mouseAt = '';
+  for (const type of ['pointerover', 'pointermove', 'pointerdown']) addEventListener(type, e => {
+    const at = e.clientX + ',' + e.clientY, moved = at !== mouseAt, button = e.target.closest?.('button:enabled');
+    mouseAt = at;
+    if (type === 'pointerover' && moved && e.pointerType === 'mouse' && button && !button.contains(e.relatedTarget)) tick(button);
+  }, true);
   let tabbedAt = -Infinity;
   addEventListener('keydown', e => { if (e.code === 'Tab') tabbedAt = performance.now(); }, true);
   addEventListener('focusin', e => { if (performance.now() - tabbedAt < 50) tick(e.target); });
