@@ -183,7 +183,7 @@
       const p = new globalThis.Peer(PREFIX + code, PEER_OPTS);
       peer = p;
       const retry = () => {
-        if (dead || !opened || peer !== p || peerTimer) return;
+        if (dead || peer !== p || peerTimer) return;
         peerTimer = setTimeout(() => {
           peerTimer = null;
           if (p.destroyed) register();
