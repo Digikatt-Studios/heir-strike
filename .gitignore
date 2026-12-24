@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+.chrome-headless/
+.headless-profile/
+*.zip
