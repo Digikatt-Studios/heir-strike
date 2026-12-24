@@ -1,0 +1,79 @@
+const test = require('node:test'), assert = require('node:assert');
+require('../public/sim.js'); require('../public/room.js');
+const { BITS, PROTOCOL } = globalThis.HeirSim;
+
+// A clock the test moves, and players whose messages can be lost.
+function setup(t, count = 2) {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const room = new globalThis.HeirRoom();
+  const heirs = Array.from({ length: count }, (_, i) => {
+    const h = { seq: 0, pending: [], got: [], send: raw => h.got.push(JSON.parse(raw)), fast: raw => { h.tick = JSON.parse(raw); }, close() { h.closed = true; } };
+    room.message(h, JSON.stringify({ type: 'join', v: PROTOCOL, name: 'H' + i }));
+    return h;
+  });
+  const start = () => room.message(heirs[0], '{"type":"start"}');
+  const play = (h, steps, bits = 0, slot = 1, { lose = false, seen } = {}) => {
+    for (let i = 0; i < steps; i++) h.pending.push([1, bits, slot]);
+    h.seq += steps;
+    if (!lose) room.message(h, JSON.stringify({ type: 'cmd', seq: h.seq, runs: h.pending, seen }));
+  };
+  const wait = ms => { t.mock.timers.tick(ms); room.step(); for (const h of heirs) h.pending = h.pending.slice(h.pending.length - (h.seq - h.tick.ack)); };
+  const me = h => room.players.get(h);
+  return { room, heirs, start, play, wait, me };
+}
+
+test('a lost message costs no steps, and a repeated one adds none', t => {
+  const { heirs: [a], room, start, play, wait, me } = setup(t);
+  start(); wait(500);
+  const x = me(a).x;
+  play(a, 6, BITS.right, 1, { lose: true });
+  play(a, 6, BITS.right);
+  assert.ok(Math.abs(me(a).x - x - 112 * 12 / 60) < 1e-6);
+  room.message(a, JSON.stringify({ type: 'cmd', seq: a.seq, runs: a.pending }));
+  assert.ok(Math.abs(me(a).x - x - 112 * 12 / 60) < 1e-6);
+});
+
+test('nobody outruns the clock', t => {
+  const { heirs: [a], start, play, wait, me } = setup(t);
+  start(); wait(2000);
+  const x = me(a).x;
+  for (let i = 0; i < 10; i++) play(a, 60, BITS.right);
+  assert.ok(me(a).x - x <= 112 + 1e-6);
+});
+
+test('a swing is judged where the attacker saw the other', t => {
+  const { heirs: [a, b], start, play, wait, me } = setup(t);
+  start(); wait(500);
+  Object.assign(me(a), { x: 300, y: 200, face: 1 }); Object.assign(me(b), { x: 330, y: 200 });
+  play(b, 1); const seen = { 1: me(b).t };
+  wait(200); play(b, 12, BITS.right | BITS.sprint); // now 66 px away
+  assert.ok(me(b).x - me(a).x > 39);
+  play(a, 2, BITS.attack, 1, { seen });
+  assert.equal(me(b).hp, 76);
+  play(a, 2, BITS.attack, 1, { seen });
+  assert.equal(me(b).hp, 76, 'one swing hits once');
+});
+
+test('a match runs to a winner and the host can start another', t => {
+  const { heirs: [a, b], start, play, wait, me } = setup(t);
+  start(); wait(100);
+  for (let i = 0; i < 400 && !a.tick?.over; i++) {
+    if (!me(b).dead) Object.assign(me(a), { x: 300, y: 200, face: 1 }), Object.assign(me(b), { x: 325, y: 200 });
+    play(a, 6, i % 6 ? 0 : BITS.attack); play(b, 6); wait(100);
+    if (a.got.at(-1).winner) break;
+  }
+  assert.equal(b.got.at(-1).winner, me(a).id);
+  start();
+  const state = b.got.at(-1);
+  assert.equal(state.winner, null); assert.equal(state.started, true);
+  assert.deepEqual(state.players.map(p => p.hp), [100, 100]);
+});
+
+test('a fifth player and an old page are turned away', t => {
+  const { room } = setup(t, 4);
+  for (const join of [{ v: PROTOCOL }, {}]) {
+    const got = []; let closed = false;
+    room.message({ send: raw => got.push(JSON.parse(raw)), close() { closed = true; } }, JSON.stringify({ type: 'join', ...join }));
+    assert.equal(got[0].type, 'reject'); assert.ok(closed);
+  }
+});
