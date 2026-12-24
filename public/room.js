@@ -143,7 +143,7 @@ globalThis.HeirRoom = (() => {
     sendTick() {
       this.ticks++;
       const px=v=>Math.round(v*10)/10;
-      const all=JSON.stringify([...this.players.values()].map(p=>[p.color,p.t,px(p.x),px(p.y),p.face,p.hp,+(p.attack>0),+p.guard,+p.dead,+p.moving]));
+      const all=JSON.stringify([...this.players.values()].map(p=>[p.color,p.t,px(p.x),px(p.y),p.face,p.hp,+(p.attack>0),+p.guard,+p.dead,+p.moving,+(p.dashT>0)]));
       for(const [ws,p] of this.players)try{ws.fast(`{"type":"tick","n":${this.ticks},"all":${all},"ack":${p.ack},"you":${JSON.stringify(save(p))}}`)}catch{}
     }
   }

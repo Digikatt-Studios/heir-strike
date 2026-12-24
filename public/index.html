@@ -30,7 +30,7 @@ function drawRoom(s){const g=s.add.graphics();g.fillStyle(0x26352c).fillRect(0,0
   // center inlay
   g.lineStyle(2,0x586347).strokeCircle(480,270,75);g.lineStyle(1,0x66734b).strokeCircle(480,270,59);g.fillStyle(0x46513a).fillTriangle(480,239,508,270,480,301);g.fillStyle(0x66774b).fillTriangle(480,239,452,270,480,301);
  }
-function makeActor(data){let c=scene.add.container(data.x,data.y),shade=scene.add.ellipse(0,12,16,6,0x101913,.42),spr=scene.add.sprite(0,-3,sheets[data.color],1).setOrigin(.5),slash=scene.add.sprite(0,0,'slash',0).setVisible(false),tag=scene.add.text(0,-27,data.name,{fontFamily:'monospace',fontSize:'9px',color:colors[data.color],stroke:'#111',strokeThickness:3}).setOrigin(.5);c.add([shade,spr,slash,tag]);return{...data,c,spr,slash,tag,buf:[],late:[],errX:0,errY:0}}
+function makeActor(data){let c=scene.add.container(data.x,data.y),shade=scene.add.ellipse(0,12,16,6,0x101913,.42),spr=scene.add.sprite(0,-3,sheets[data.color],1).setOrigin(.5),slash=scene.add.sprite(0,0,'slash',0).setVisible(false),tag=scene.add.text(0,-27,data.name,{fontFamily:'monospace',fontSize:'9px',color:colors[data.color],stroke:'#111',strokeThickness:3}).setOrigin(.5);slash.on('animationcomplete',()=>slash.setVisible(false));c.add([shade,spr,slash,tag]);return{...data,c,spr,slash,tag,buf:[],late:[],errX:0,errY:0}}
 function syncRoster(list){document.getElementById('roster').innerHTML=list.map(p=>`<div style="color:${colors[p.color]}">◆ ${esc(p.name)} ${p.id===myId?'(YOU)':''}${p.id===hostId?' · HOST':''}</div>`).join('')||'<div>Waiting for players…</div>';document.getElementById('room-message').textContent=list.length+'/4 connected · '+(started?'MATCH LIVE':'Host can start when ready');document.getElementById('start').disabled=!host||list.length<2;document.getElementById('start').textContent=list.length<2?'WAITING FOR PLAYERS':'START MATCH'}
 // Online play. Whoever creates the room runs its rules (room.js) in their own browser and plays through a wire that
 // goes nowhere; everyone else reaches it through net.js. wire is { send(raw), fast(raw) }, null while not in a room.
@@ -186,8 +186,8 @@ function setHp(p,hp){if(p.hp===hp)return false;if(hp<p.hp)netHit(p,p.hp-hp);p.hp
 // Hides a correction: the heir stays where it was drawn and eases over. A big one (respawn) just jumps.
 function ease(p,dx,dy){p.errX+=dx;p.errY+=dy;if(Math.hypot(p.errX,p.errY)>SNAP_PX)p.errX=p.errY=0}
 function netTick(m){if(m.n<=lastTick||!started)return;lastTick=m.n;const now=performance.now()*Sim.STEPS_PER_MS,byColor=new Map([...players.values()].map(p=>[p.color,p]));let hurt=false;
- for(const [color,t,x,y,face,hp,attack,guard,dead,moving] of m.all){const p=byColor.get(color);if(!p)continue;hurt=setHp(p,hp)||hurt;if(p.id===myId)continue;
-  const last=p.buf.at(-1),sample={t,x,y,face,attack,guard,dead,moving,vx:0,vy:0};
+ for(const [color,t,x,y,face,hp,attack,guard,dead,moving,dashing] of m.all){const p=byColor.get(color);if(!p)continue;hurt=setHp(p,hp)||hurt;if(p.id===myId)continue;
+  const last=p.buf.at(-1),sample={t,x,y,face,attack,guard,dead,moving,dashing,vx:0,vy:0};
   if(last?.t===t)p.buf[p.buf.length-1]=sample;else{if(last){if(moving&&!dead&&Math.hypot(x-last.x,y-last.y)<SNAP_PX){sample.vx=(x-last.x)/(t-last.t);sample.vy=(y-last.y)/(t-last.t)}p.late.push(now-last.t);if(p.late.length>LATE_WINDOW)p.late.shift()}p.buf.push(sample);if(p.buf.length>120)p.buf.shift()}}
  if(hurt)renderHud([...players.values()]);
  const me=players.get(myId);if(!me)return;
@@ -203,7 +203,7 @@ function moveMine(me,dt,now){stepDebt+=dt;let urgent=false;
   pending.push(step);seq++}
  if(urgent||now-lastSend>=SEND_MS)flushSteps(now);
  const k=stepDebt/Sim.STEP;place(me,prevX+(mine.x-prevX)*k,prevY+(mine.y-prevY)*k,dt);
- for(const key of ['face','attack','guard','dead','moving'])me[key]=mine[key]}
+ for(const key of ['face','guard','dead','moving'])me[key]=mine[key];me.attack=mine.attack>0;me.dashing=mine.dashT>0}
 function moveOther(p,dt,now){const buf=p.buf;if(!buf.length)return;
  const sorted=[...p.late].sort((a,b)=>a-b),want=sorted.length?sorted[Math.floor((sorted.length-1)*.7)]+.5:now*Sim.STEPS_PER_MS-buf.at(-1).t;
  // Drift to the wanted delay a little faster or slower than real time, too little to notice.
@@ -214,16 +214,22 @@ function moveOther(p,dt,now){const buf=p.buf;if(!buf.length)return;
  // Steps that arrived too late to glide through would show as a jump.
  if(p.goalX!==undefined&&Math.hypot(x-p.goalX,y-p.goalY)>300*dt+3)ease(p,p.goalX-x,p.goalY-y);p.goalX=x;p.goalY=y;
  if(a.attack&&!p.attack)noise(1100,.11,.12);
- for(const key of ['face','attack','guard','dead','moving'])p[key]=a[key];place(p,x,y,dt)}
+ for(const key of ['face','attack','guard','dead','moving','dashing'])p[key]=a[key];place(p,x,y,dt)}
 function place(p,x,y,dt){const fade=Math.exp(-EASE*dt);p.errX*=fade;p.errY*=fade;p.c.setPosition(x+p.errX,y+p.errY)}
 function moveNet(){const now=performance.now(),dt=Math.min(.25,(now-lastFrame)/1000);lastFrame=now;
  for(const p of players.values()){if(p.id!==myId)moveOther(p,dt,now);else if(mine)moveMine(p,dt,now);
-  p.spr.setFrame(p.moving?3+Math.floor(now/90%10):p.face===2?0:p.face===0?2:1).setAlpha(p.dead?.45:1)}}
+  pose(p,now)}}
+// Swings and dashes are timed from when we saw them start. Once play stops nobody sends steps any more, so what an
+// heir was last doing no longer counts: a swing runs out and they come to rest.
+function pose(p,now){const live=started&&!netOver,left=(since,length)=>Math.max(0,length-(now-since)/1000);
+ if(p.attack&&!p.wasAttack){p.swungAt=now;showSlash(p.slash,p.face)}if(p.dashing&&!p.wasDashing)p.dashedAt=now;p.wasAttack=p.attack;p.wasDashing=p.dashing;
+ p.spr.setFrame(Pose.frame({face:p.face,swingLeft:left(p.swungAt??-1e9,Pose.SWING),dashLeft:left(p.dashedAt??-1e9,Pose.DASH),moving:live&&p.moving,walkFrame:Math.floor(now/80%10)})).setFlipX(p.face===1).setAlpha(p.dead&&started?.45:1);
+ if(p.flashUntil>now)p.spr.setTintFill(0xffffff);else if(live&&p.guard)p.spr.setTint(0xbfeaff);else p.spr.clearTint()}
 function update(t,ms){const dt=Math.min(ms/1000,.05);if(solo){soloStep(ms);return}
  if(netBow){netBow.t+=dt;showDraw(netBow.t)}
  if(started&&wire&&!document.getElementById('result').classList.contains('show')){netClock+=dt;document.getElementById('clock-line').textContent=String(Math.floor(netClock/60)).padStart(2,'0')+':'+String(Math.floor(netClock%60)).padStart(2,'0')}else if(!started)netClock=0;
  moveNet();
- for(const p of players.values()){p.c.setDepth(p.c.y);p.spr.setFlipX(p.face===1);if(p.flashUntil>performance.now())p.spr.setTintFill(0xffffff);else if(p.guard)p.spr.setTint(0xbfeaff);else p.spr.clearTint();p.slash.setVisible(p.attack>0);if(p.attack>0&&!p.slash.anims.isPlaying&&scene.anims.get('slash')?.frames.length)p.slash.play('slash',true)}}
+ for(const p of players.values()){p.c.setDepth(p.c.y);}}
 function makeCode(){return Math.random().toString(36).slice(2,7).toUpperCase()}function showMsg(s){document.getElementById('message').textContent=s}function showRoomMsg(s){document.getElementById('room-message').textContent=s}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 })();
 </script></body></html>
