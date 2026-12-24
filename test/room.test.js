@@ -17,7 +17,7 @@ function setup(t, count = 2) {
     h.seq += steps;
     if (!lose) room.message(h, JSON.stringify({ type: 'cmd', seq: h.seq, runs: h.pending, seen }));
   };
-  const wait = ms => { t.mock.timers.tick(ms); room.step(); for (const h of heirs) h.pending = h.pending.slice(h.pending.length - (h.seq - h.tick.ack)); };
+  const wait = ms => { t.mock.timers.tick(ms); room.step(); for (const h of heirs) if (h.tick) h.pending = h.pending.slice(h.pending.length - (h.seq - h.tick.ack)); };
   const me = h => room.players.get(h);
   return { room, heirs, start, play, wait, me };
 }
