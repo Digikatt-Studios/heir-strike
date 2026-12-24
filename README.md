@@ -11,6 +11,20 @@ A browser party arena prototype for up to four players. Rooms use a five-charact
 - J or left click: attack / hold and release to charge the bow
 - K or right click: hold the shield
 
+## How online play works
+
+Whoever creates the room runs the match in their own browser; the others connect straight to it with PeerJS (WebRTC). PeerJS's public broker introduces the browsers and Google's STUN server helps them find each other. When a direct connection is not possible, that player goes through the relay in `src-worker.js` instead and the match shows `RELAYED`. The room closes when the host leaves.
+
+| File | What it does |
+| --- | --- |
+| `public/sim.js` | How one player moves and uses items, in fixed 1/60 s steps. Host and guests run the same code. |
+| `public/room.js` | The match: hits, deaths, winner. Runs in the host's browser. |
+| `public/net.js` | Connections: PeerJS first, then the relay. |
+| `public/index.html` | The page, drawing, input, solo practice and prediction. `index.html` in the root is a copy. |
+| `src-worker.js` | Serves the page and relays messages. No game rules. |
+
+If the messages between players change, raise `PROTOCOL` in `sim.js`. `npm test` checks the match rules.
+
 ## Run locally
 
 1. Install Node.js 22 or later.
@@ -24,6 +38,6 @@ A browser party arena prototype for up to four players. Rooms use a five-charact
 3. Run `npm run login` and finish the browser sign-in.
 4. Run `npm run deploy`.
 
-Wrangler prints the `workers.dev` URL after deployment. Open it and create a room; share the room code or invite link with friends. The room WebSocket and state relay run in a SQLite-backed Durable Object. The deployment serves the static game assets from `public/`.
+Wrangler prints the `workers.dev` URL after deployment. Open it and create a room; share the room code or invite link with friends. The fallback relay runs in a SQLite-backed Durable Object. The deployment serves the static game assets from `public/`.
 
 The files are ready to deploy, but this workspace could not install Wrangler because npm registry access is disabled here. Deployment still needs a Cloudflare login and a network-enabled `npm install` environment.
