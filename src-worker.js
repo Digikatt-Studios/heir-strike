@@ -1,173 +1,113 @@
-﻿import './public/sim.js';
+// The game runs in the host's browser (peer to peer). All that is left here is a dumb relay
+// for the phones that cannot connect directly: /relay/CODE?host=1 and /relay/CODE.
+//
+//   relay -> host:  '+ID' guest arrived, '-ID' guest left, 'ID|raw' data from a guest
+//   host -> relay:  'ID|raw' data to one guest, '-ID' drop that guest
+//   guests:         bare raw, both ways
+const MAX_GUESTS = 8;
+const MAX_MESSAGE = 16 * 1024;
+// The host sends this every 3 s. The runtime answers it by itself and remembers when, so a host
+// whose network vanished without a close frame can be told apart from a live one.
+const BEAT = '!hb', BEAT_REPLY = '!ok';
+const HOST_STALE_MS = 10_000;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/ws/')) return env.ASSETS.fetch(request);
-    const room = decodeURIComponent(url.pathname.slice(4)).toUpperCase();
-    if (!/^[A-Z0-9]{4,8}$/.test(room)) return new Response('Invalid room code', { status: 400 });
-    const id = env.ROOMS.idFromName(room);
-    return env.ROOMS.get(id).fetch(request);
+    const [, kind, code, extra] = url.pathname.split('/');
+    if (kind !== 'relay' && kind !== 'ws') return env.ASSETS.fetch(request);
+    const room = String(code || '').toUpperCase();
+    if (extra !== undefined || !/^[A-Z0-9]{4,8}$/.test(room)) return new Response('Invalid room code', { status: 400 });
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket required', { status: 426 });
+    if (kind === 'ws') return outdated();
+    return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
   }
 };
 
-const { PROTOCOL, STEPS_PER_MS, dirs, spawn, save, step } = globalThis.HeirSim;
-const TICK_MS = 33;       // how often everyone is told where everyone is
-const MAX_BANKED = 60;    // steps a player may catch up after a network stall; also stops a sped-up client
-const IDLE_MS = 1000;     // silent this long: let go of their buttons instead of freezing them mid-swing
-const REWIND_MS = 400;    // furthest back a sword swing may be judged
-const AFK = [0, 1];
+// Pages opened before the update still knock on /ws/CODE: tell them to refresh.
+function outdated() {
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.addEventListener('message', () => {
+    server.send(JSON.stringify({ type: 'reject', reason: 'The game was updated. Refresh the page to play.' }));
+    server.close(1008, 'Outdated');
+  });
+  return new Response(null, { status: 101, webSocket: client });
+}
 
+// No fields and no timers: everything is read back from the sockets, so the object can hibernate.
 export class GameRoom {
   constructor(ctx) {
     this.ctx = ctx;
-    this.players = new Map();
-    this.started = false;
-    this.winner = null;
-    this.projectiles = [];
-    this.last = Date.now();
-    this.timer = null;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT_REPLY));
   }
 
   async fetch(request) {
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket required', { status: 426 });
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
-    server.accept();
-    server.addEventListener('message', event => this.message(server, event.data));
-    server.addEventListener('close', () => this.remove(server));
-    server.addEventListener('error', () => this.remove(server));
-    return new Response(null, { status: 101, webSocket: client });
-  }
+    const [client, server] = Object.values(new WebSocketPair());
+    const response = new Response(null, { status: 101, webSocket: client });
+    const refuse = (code, reason) => { server.accept(); server.close(code, reason); return response; };
+    let host = this.sockets('host')[0];
 
-  message(ws, raw) {
-    let msg;
-    try { msg = JSON.parse(raw); } catch { return; }
-    if (!msg) return;
-    if (msg.type === 'join') return this.join(ws, msg);
-    const p = this.players.get(ws);
-    if (!p) return;
-    if (msg.type === 'start' && p.id === [...this.players.values()][0]?.id && this.players.size >= 2) {
-      this.started = true;
-      this.broadcast();
-    }
-    if (msg.type === 'cmd') this.command(p, msg);
-  }
-
-  join(ws, msg) {
-    if (this.players.has(ws)) return;
-    const refuse = reason => { ws.send(JSON.stringify({ type: 'reject', reason })); ws.close(1008, 'Refused'); };
-    if (msg.v !== PROTOCOL) return refuse('The game was updated. Refresh the page to play.');
-    if (this.players.size >= 4) return refuse('This room is full (4/4).');
-    const taken = new Set([...this.players.values()].map(p => p.color));
-    const color = [0, 1, 2, 3].find(i => !taken.has(i));
-    const now = Date.now();
-    // t counts every step this player has lived; ack is the last of their own steps we have taken in.
-    const p = { ...spawn(color), id: crypto.randomUUID(), name: String(msg.name || 'Heir').slice(0, 16), color, hp: 100, lives: 3, slot: 1, hitSet: new Set(), deadUntil: 0, t: 0, ack: 0, seen: {}, trail: [], banked: 0, bankedAt: now, heardAt: now };
-    this.players.set(ws, p);
-    const host = [...this.players.values()][0].id;
-    ws.send(JSON.stringify({ type: 'welcome', id: p.id, host }));
-    if (!this.timer) { this.last = now; this.timer = setInterval(() => this.step(), TICK_MS); }
-    this.broadcast();
-  }
-
-  remove(ws) {
-    if (!this.players.delete(ws)) return;
-    if (this.players.size < 2) this.started = false;
-    if (!this.players.size) { clearInterval(this.timer); this.timer = null; }
-    this.broadcast();
-  }
-
-  // A batch of the player's own 1/60 s steps: runs of [count, buttons, slot]. seq is their step count after it.
-  command(p, msg) {
-    if (!Array.isArray(msg.runs) || !Number.isSafeInteger(msg.seq) || msg.seq <= p.ack) return;
-    p.ack = msg.seq;
-    p.heardAt = Date.now();
-    if (msg.seen && typeof msg.seen === 'object') p.seen = msg.seen;
-    if (!this.started || this.winner) return;
-    this.bank(p);
-    for (const run of msg.runs.slice(0, 120)) {
-      if (!Array.isArray(run)) return;
-      const [count, bits, slot] = run;
-      if (![count, bits, slot].every(Number.isSafeInteger) || slot < 1 || slot > 4) return;
-      this.advance(p, count, bits, slot);
-    }
-  }
-
-  // Players earn steps in real time, so nobody can run faster than the clock.
-  bank(p) { const now = Date.now(); p.banked = Math.min(MAX_BANKED, p.banked + (now - p.bankedAt) * STEPS_PER_MS); p.bankedAt = now; }
-
-  advance(p, count, bits, slot) {
-    for (; count > 0 && p.banked >= 1; count--) {
-      p.banked--; p.t++; p.slot = slot;
-      const event = step(p, bits, slot);
-      if (event?.swing) p.hitSet.clear();
-      if (event?.shot) this.projectiles.push({ owner: p.id, ...event.shot });
-      if (p.attack > 0 && !p.dead) this.strike(p);
-    }
-    const now = Date.now();
-    p.trail.push({ at: now, t: p.t, x: p.x, y: p.y });
-    while (p.trail[0].at < now - REWIND_MS) p.trail.shift();
-  }
-
-  // Everyone sees the others slightly in the past, so a swing is judged against where the attacker saw them.
-  strike(a) {
-    for (const b of this.players.values()) {
-      if (a === b || b.dead || a.hitSet.has(b.id)) continue;
-      const at = rewind(b, a.seen[b.color]), [dx, dy] = dirs[a.face], rx = at.x - a.x, ry = at.y - a.y, dist = Math.hypot(rx, ry), facing = (rx * dx + ry * dy) / (dist || 1);
-      if (dist < 39 && facing > .15) { a.hitSet.add(b.id); if (b.guard && b.face === direction(at.x, at.y, a.x, a.y)) continue; this.damage(b, 24); }
-    }
-  }
-
-  step() {
-    const now = Date.now(), dt = Math.min(.25, (now - this.last) / 1000); this.last = now;
-    if (!this.started) return;
-    const all = [...this.players.values()];
-    if (!this.winner) {
-      for (const p of all) {
-        if (p.dead && p.lives > 0 && now >= p.deadUntil) { p.dead = false; p.hp = 100; p.x = 350 + Math.random() * 260; p.y = 170 + Math.random() * 200; p.trail = []; }
-        if (now - p.heardAt > IDLE_MS) { this.bank(p); this.advance(p, Math.floor(p.banked), ...AFK); }
+    if (new URL(request.url).searchParams.get('host') === '1') {
+      if (host) {
+        const heard = this.ctx.getWebSocketAutoResponseTimestamp(host)?.getTime() ?? host.deserializeAttachment().at;
+        if (Date.now() - heard < HOST_STALE_MS) return refuse(4009, 'Code taken');
+        this.drop(host, 4009, 'Replaced');
+        this.dropGuests();
       }
-      for (const shot of this.projectiles) {
-        shot.life-=dt;shot.x+=shot.dx*shot.speed*dt;shot.y+=shot.dy*shot.speed*dt;
-        if (shot.bomb && shot.life<=0) { for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<58)this.damage(b,shot.damage);shot.done=true;continue; }
-        for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<16){const towardShooter=direction(b.x,b.y,b.x-shot.dx,b.y-shot.dy);if(!(b.guard&&b.face===towardShooter))this.damage(b,shot.damage);shot.done=true;break;}
-        if(shot.life<=0)shot.done=true;
-      }
-      this.projectiles=this.projectiles.filter(s=>!s.done);
-      const alive=all.filter(p=>p.lives>0);if(alive.length===1){this.winner=alive[0].id;this.broadcast();}
+      this.ctx.acceptWebSocket(server, ['host']);
+      server.serializeAttachment({ role: 'host', at: Date.now() });
+      return response;
     }
-    this.sendTick();
+
+    if (!host) return refuse(4004, 'No such room');
+    if (this.sockets('guest').length >= MAX_GUESTS) return refuse(4001, 'Room full');
+    const id = crypto.randomUUID().slice(0, 8);
+    this.ctx.acceptWebSocket(server, ['guest', id]);
+    server.serializeAttachment({ role: 'guest', id });
+    send(host, '+' + id);
+    return response;
   }
 
-  damage(victim, amount) {
-    victim.hp=Math.max(0,victim.hp-amount);
-    if(victim.hp===0){victim.lives--;victim.dead=true;victim.deadUntil=Date.now()+2200;}
+  webSocketMessage(ws, message) {
+    const me = ws.deserializeAttachment();
+    if (me.gone || typeof message !== 'string' || message.length > MAX_MESSAGE) return;
+    if (me.role === 'guest') return send(this.sockets('host')[0], me.id + '|' + message);
+    if (message[0] === '-') {
+      const guest = this.sockets(message.slice(1))[0];
+      if (guest) this.drop(guest, 1000, 'Dropped by host');
+      return;
+    }
+    const bar = message.indexOf('|');
+    if (bar > 0) send(this.sockets(message.slice(0, bar))[0], message.slice(bar + 1));
   }
 
-  // The room itself: who is here, whether it is running, who won. Only sent when that changes.
-  broadcast() {
-    const list=[...this.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,x:p.x,y:p.y,face:p.face,hp:p.hp,dead:p.dead}));
-    const body=JSON.stringify({type:'state',players:list,started:this.started,host:list[0]?.id||null,winner:this.winner});
-    for(const ws of this.players.keys())try{ws.send(body)}catch{}
+  webSocketClose(ws) { this.left(ws); }
+  webSocketError(ws) { this.left(ws); }
+
+  left(ws) {
+    const me = ws.deserializeAttachment();
+    if (me.gone) return;
+    this.drop(ws, 1000, 'Bye');
+    if (me.role === 'host') this.dropGuests();
+    else send(this.sockets('host')[0], '-' + me.id);
   }
 
-  // The moving parts, many times a second. Players go by color, which is unique in a room.
-  sendTick() {
-    const px=v=>Math.round(v*10)/10;
-    const all=JSON.stringify([...this.players.values()].map(p=>[p.color,p.t,px(p.x),px(p.y),p.face,p.hp,+(p.attack>0),+p.guard,+p.dead,+p.moving]));
-    for(const [ws,p] of this.players)try{ws.send(`{"type":"tick","all":${all},"ack":${p.ack},"you":${JSON.stringify(save(p))}}`)}catch{}
+  // Open sockets with this tag that we have not already let go of.
+  sockets(tag) {
+    return this.ctx.getWebSockets(tag).filter(ws => ws.readyState === WebSocket.OPEN && !ws.deserializeAttachment().gone);
+  }
+
+  drop(ws, code, reason) {
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), gone: true });
+    try { ws.close(code, reason); } catch {}
+  }
+
+  dropGuests() {
+    for (const guest of this.sockets('guest')) this.drop(guest, 4000, 'Host left');
   }
 }
 
-// Where a player was at their step t, as far back as the trail goes.
-function rewind(p, t) {
-  const trail = p.trail;
-  if (!Number.isFinite(t) || !trail.length) return p;
-  const next = trail.findIndex(s => s.t >= t);
-  if (next < 0) return p;
-  if (next === 0) return trail[0];
-  const a = trail[next - 1], b = trail[next], k = (t - a.t) / (b.t - a.t);
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+function send(ws, data) {
+  try { ws?.send(data); } catch {}
 }
-function direction(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1;return Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0)}
