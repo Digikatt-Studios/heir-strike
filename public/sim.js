@@ -3,14 +3,14 @@
 // arrive, so both must come to the same answer: no clocks, no randomness, nothing about other players in here.
 // A classic script on purpose: the page still opens straight from disk for solo practice.
 globalThis.HeirSim = (() => {
-  const PROTOCOL = 2; // raise when the messages change, so an old open tab is told to refresh
+  const PROTOCOL = 3; // raise when the messages change, so an old open tab is told to refresh
   const STEP = 1 / 60, STEPS_PER_MS = 60 / 1000;
   const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const BITS = { up: 1, down: 2, left: 4, right: 8, sprint: 16, dash: 32, guard: 64, attack: 128 };
   const pack = input => Object.entries(BITS).reduce((bits, [key, bit]) => input[key] ? bits | bit : bits, 0);
 
-  const spawn = color => ({ x: [350, 610, 350, 610][color], y: [210, 210, 330, 330][color], face: color % 2 ? 3 : 1, stamina: 100, mana: 20, cd: 0, attack: 0, dashT: 0, dashCd: 0, bow: 0, guard: false, prevAttack: false, prevDash: false, moving: false, dead: false });
+  const spawn = color => ({ x: [350, 610, 350, 610][color], y: [210, 210, 330, 330][color], face: color % 2 ? 3 : 1, stamina: 100, mana: 20, cd: 0, attack: 0, dashT: 0, dashCd: 0, bow: 0, guard: false, prevAttack: false, prevDash: false, moving: false, sprinting: false, dead: false });
 
   // Everything step() reads or writes, in a fixed order, so it travels as a short array.
   const FIELDS = Object.keys(spawn(0));
@@ -23,7 +23,7 @@ globalThis.HeirSim = (() => {
     const dt = STEP, held = key => (bits & BITS[key]) !== 0, attack = held('attack');
     p.cd = Math.max(0, p.cd - dt); p.attack = Math.max(0, p.attack - dt); p.dashCd = Math.max(0, p.dashCd - dt); p.dashT = Math.max(0, p.dashT - dt); p.mana = Math.min(20, p.mana + 2 * dt);
     p.guard = held('guard') && slot === 2 && !p.dead;
-    p.moving = false;
+    p.moving = p.sprinting = false;
     if (p.dead) return null;
     let event = null;
     let vx = held('right') - held('left'), vy = held('down') - held('up');
@@ -33,6 +33,7 @@ globalThis.HeirSim = (() => {
     if (held('dash') && !p.prevDash && p.dashCd === 0 && p.stamina >= 25 && !p.guard && !charging) { p.stamina -= 25; p.dashT = .22; p.dashCd = .65; if (!vx && !vy) [vx, vy] = dirs[p.face]; }
     p.prevDash = held('dash');
     const sprinting = held('sprint') && (vx || vy) && !p.guard && !charging && p.dashT <= 0 && p.stamina > 0;
+    p.sprinting = !!sprinting;
     if (sprinting) p.stamina = Math.max(0, p.stamina - 36 * dt);
     else if (charging) p.stamina = Math.max(0, p.stamina - 18 * dt);
     else p.stamina = Math.min(100, p.stamina + (p.guard ? 8 : 22) * dt);

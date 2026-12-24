@@ -6,6 +6,7 @@ globalThis.HeirRoom = (() => {
   const IDLE_MS = 1000;     // silent this long: let go of their buttons instead of freezing them mid-swing
   const REWIND_MS = 400;    // furthest back a sword swing may be judged
   const MAX_RUNS = 300;
+  const BLAST = 58;         // how far a bomb reaches
   const AFK = [0, 1], SPARE = 20; // letting go must not use up the steps they need to catch up when they return
 
   // A room for up to four. It has the last word on hits, deaths and the winner, and runs in the host's browser.
@@ -16,6 +17,7 @@ globalThis.HeirRoom = (() => {
       this.started = false;
       this.winner = null;
       this.projectiles = [];
+      this.shotCount = 0;
       this.last = Date.now();
       this.ticks = 0;
     }
@@ -89,7 +91,7 @@ globalThis.HeirRoom = (() => {
         p.banked--; p.t++; p.slot = slot;
         const event = step(p, bits, slot);
         if (event?.swing) p.hitSet.clear();
-        if (event?.shot) this.projectiles.push({ owner: p.id, ...event.shot });
+        if (event?.shot) { const id = ++this.shotCount; this.projectiles.push({ id, owner: p.id, by: p.color, ...event.shot }); this.event({ type: 'shot', id, by: p.color, shot: event.shot }); }
         if (p.attack > 0 && !p.dead) this.strike(p);
       }
       const now = Date.now();
@@ -102,7 +104,7 @@ globalThis.HeirRoom = (() => {
       for (const b of this.players.values()) {
         if (a === b || b.dead || a.hitSet.has(b.id)) continue;
         const at = rewind(b, a.seen[b.color]), [dx, dy] = dirs[a.face], rx = at.x - a.x, ry = at.y - a.y, dist = Math.hypot(rx, ry), facing = (rx * dx + ry * dy) / (dist || 1);
-        if (dist < 39 && facing > .15) { a.hitSet.add(b.id); if (b.guard && b.face === direction(at.x, at.y, a.x, a.y)) continue; this.damage(b, 24); }
+        if (dist < 39 && facing > .15) { a.hitSet.add(b.id); this.hit(b, 24, a.color, 'sword', rx, ry, b.guard && b.face === direction(at.x, at.y, a.x, a.y)); }
       }
     }
 
@@ -117,14 +119,25 @@ globalThis.HeirRoom = (() => {
         }
         for (const shot of this.projectiles) {
           shot.life-=dt;shot.x+=shot.dx*shot.speed*dt;shot.y+=shot.dy*shot.speed*dt;
-          if (shot.bomb && shot.life<=0) { for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<58)this.damage(b,shot.damage);shot.done=true;continue; }
-          for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<16){const towardShooter=direction(b.x,b.y,b.x-shot.dx,b.y-shot.dy);if(!(b.guard&&b.face===towardShooter))this.damage(b,shot.damage);shot.done=true;break;}
+          if (shot.bomb && shot.life<=0) { for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<BLAST)this.hit(b,shot.damage,shot.by,'bomb',b.x-shot.x,b.y-shot.y);shot.done=true;continue; }
+          for(const b of all)if(b.id!==shot.owner&&!b.dead&&Math.hypot(b.x-shot.x,b.y-shot.y)<16){const towardShooter=direction(b.x,b.y,b.x-shot.dx,b.y-shot.dy);this.hit(b,shot.damage,shot.by,'arrow',shot.dx,shot.dy,b.guard&&b.face===towardShooter);shot.done=true;break;}
           if(shot.life<=0)shot.done=true;
         }
+        for(const s of this.projectiles)if(s.done)this.event({type:'gone',id:s.id,x:Math.round(s.x),y:Math.round(s.y)});
         this.projectiles=this.projectiles.filter(s=>!s.done);
         const alive=all.filter(p=>p.lives>0);if(alive.length===1){this.winner=alive[0].id;this.broadcast();}
       }
       this.sendTick();
+    }
+
+    // Things that happen once, for the pages to draw. Sent on the channel that does not lose messages.
+    event(what) { const body = JSON.stringify(what); for (const ws of this.players.keys()) try { ws.send(body); } catch {} }
+
+    // Lands a blow, or shows it stopped by a shield. dx, dy is the way it pushes.
+    hit(victim, damage, by, kind, dx, dy, blocked = false) {
+      if (!blocked) this.damage(victim, damage);
+      const length = Math.hypot(dx, dy) || 1, to2 = v => Math.round(v / length * 100) / 100;
+      this.event({ type: 'hit', to: victim.color, by, kind, damage, dx: to2(dx), dy: to2(dy), blocked, dead: victim.dead });
     }
 
     damage(victim, amount) {
@@ -143,11 +156,12 @@ globalThis.HeirRoom = (() => {
     sendTick() {
       this.ticks++;
       const px=v=>Math.round(v*10)/10;
-      const all=JSON.stringify([...this.players.values()].map(p=>[p.color,p.t,px(p.x),px(p.y),p.face,p.hp,+(p.attack>0),+p.guard,+p.dead,+p.moving,+(p.dashT>0)]));
+      const all=JSON.stringify([...this.players.values()].map(p=>[p.color,p.t,px(p.x),px(p.y),p.face,p.hp,+(p.attack>0),+p.guard,+p.dead,p.moving+p.sprinting,+(p.dashT>0)]));
       for(const [ws,p] of this.players)try{ws.fast(`{"type":"tick","n":${this.ticks},"all":${all},"ack":${p.ack},"you":${JSON.stringify(save(p))}}`)}catch{}
     }
   }
   HeirRoom.TICK_MS = TICK_MS;
+  HeirRoom.BLAST = BLAST;
 
   // Where a player was at their step t, as far back as the trail goes.
   function rewind(p, t) {

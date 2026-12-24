@@ -95,3 +95,20 @@ test('steps held up on the way still count after a wait in the lobby', t => {
   play(a, 12, BITS.right); play(a, 12, BITS.right);
   assert.ok(Math.abs(me(a).x - x - 112 * 24 / 60) < 1e-6);
 });
+
+test('pages are told once about each shot, blow and block', t => {
+  const { heirs: [a, b], start, play, wait, me } = setup(t);
+  start(); wait(500);
+  Object.assign(me(a), { x: 300, y: 200, face: 1 }); Object.assign(me(b), { x: 330, y: 200, face: 3 });
+  const told = type => b.got.filter(m => m.type === type);
+  play(b, 2); play(a, 20, BITS.attack);
+  assert.deepEqual(told('hit'), [{ type: 'hit', to: 1, by: 0, kind: 'sword', damage: 24, dx: 1, dy: 0, blocked: false, dead: false }]);
+  play(b, 2, BITS.guard, 2); play(a, 10); wait(400); play(b, 2, BITS.guard, 2); play(a, 10, BITS.attack);
+  assert.equal(told('hit').at(-1).blocked, true);
+  assert.equal(me(b).hp, 76);
+  wait(500); play(a, 20, BITS.attack, 3); play(a, 1, 0, 3);
+  const [shot] = told('shot');
+  assert.deepEqual([shot.by, shot.shot.dx], [0, 1]);
+  wait(100); wait(100);
+  assert.deepEqual(told('gone').map(m => m.id), [shot.id]);
+});
