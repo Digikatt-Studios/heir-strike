@@ -267,7 +267,7 @@ def hearts():
     return strip
 
 
-def frame(size, fill, light, shade, lip=0, lip_colour='N', cut=2, sunk=False):
+def frame(size, fill, light, shade, lip=0, lip_colour='N', cut=2, sunk=False, edge='K'):
     """A square with an outline, a lit top edge and, for things that stand up, a lip below."""
     img = Image.new('RGBA', (size, size))
     face = size - lip
@@ -276,7 +276,7 @@ def frame(size, fill, light, shade, lip=0, lip_colour='N', cut=2, sunk=False):
             if min(x, size - 1 - x) + min(y, size - 1 - y) < cut:
                 continue
             if x in (0, size - 1) or y in (0, size - 1) or min(x, size - 1 - x) + min(y, size - 1 - y) == cut:
-                key = 'K'
+                key = edge
             elif y >= face - 1:
                 key = lip_colour
             elif y == 1:
@@ -433,7 +433,7 @@ def main():
     save(frame(16, 'Y', 'G', 'Y', lip=3, lip_colour='N'), 'wood-lit', 12)
     save(frame(16, 'S', 'W', 'S', lip=3, lip_colour='U'), 'stone', 12)
     save(frame(16, 'V', 'W', 'V', lip=3, lip_colour='U'), 'stone-lit', 12)
-    save(frame(16, 'T', 'T', 'T', lip=1, lip_colour='T'), 'stone-off', 12)
+    save(frame(16, 'T', 'T', 'T', lip=1, lip_colour='T', edge='U'), 'stone-off', 12)
     save(frame(16, 'O', 'N', 'O', sunk=True), 'wood-in', 12)
     save(frame(16, 'S', 'U', 'S', sunk=True), 'stone-in', 12)
     save(frame(16, 'W', 'W', 'T', sunk=True), 'field', 12)
