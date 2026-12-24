@@ -53,7 +53,7 @@ function receive(raw){let m;try{m=JSON.parse(raw)}catch{return}
  if(m.type==='tick')return netTick(m);
  if(m.type==='reject')return backToLobby(m.reason);
  if(m.type==='welcome'){resetArena();resetNet();netClock=0;scene.cameras.main.setZoom(1.7);document.getElementById('clock-line').textContent='';myId=m.id;host=m.host===myId;document.getElementById('room-code').textContent=room;document.getElementById('lobby').classList.remove('show');document.getElementById('room').classList.add('show');history.replaceState(null,'','?room='+room)}
- if(m.type==='state'){started=m.started;netOver=!!m.winner;if(!started)dropPrediction();hostId=m.host;host=m.host===myId;updateWorld(m.players);syncRoster(m.players);document.getElementById('room').classList.toggle('show',!started);document.getElementById('phase').textContent=started?'LIVE MATCH'+(wire?.via==='relay'?' · RELAYED':''):'PARTY ROOM';
+ if(m.type==='state'){started=m.started;const decided=m.winner&&m.winner===lastWinner;lastWinner=m.winner;netOver=!!m.winner;if(!started)dropPrediction();hostId=m.host;host=m.host===myId;updateWorld(m.players);syncRoster(m.players);if(decided)return;document.getElementById('room').classList.toggle('show',!started);document.getElementById('phase').textContent=started?'LIVE MATCH'+(wire?.via==='relay'?' · RELAYED':''):'PARTY ROOM';
   if(started&&m.winner){document.getElementById('winner').textContent=m.winner===myId?'YOU WIN!':(m.players.find(p=>p.id===m.winner)?.name||'HEIR')+' WINS';document.getElementById('result').classList.add('show')}else document.getElementById('result').classList.remove('show')}}
 // Room changes: who is here and where they stand. Movement comes through netTick.
 function updateWorld(list){const alive=new Set(list.map(p=>p.id));for(const [id,p] of players)if(!alive.has(id)){p.c.destroy();players.delete(id)}for(const d of list){let p=players.get(d.id);if(!p){p=makeActor(d);players.set(d.id,p);if(d.id===myId)scene.cameras.main.startFollow(p.c,true,.14,.14)}setHp(p,d.hp)}renderHud([...players.values()])}
@@ -175,12 +175,12 @@ function send(type,data){wire?.send(JSON.stringify({type,...data}))}
 // how far in the past adapts to how unevenly their steps arrive. A late one keeps going the same way for up to
 // GUESS_STEPS rather than stopping dead.
 const SEND_MS=30,SNAP_PX=80,EASE=12,LATE_WINDOW=60,GUESS_STEPS=6,MAX_RESEND=60;
-let mine=null,prevX=0,prevY=0,seq=0,pending=[],edges=[],stepDebt=0,lastFrame=0,lastSend=0,lastTick=0,netOver=false;
+let mine=null,prevX=0,prevY=0,seq=0,pending=[],edges=[],stepDebt=0,lastFrame=0,lastSend=0,lastTick=0,lastWinner=null,netOver=false;
 const buttons=()=>[Sim.pack({up:keys.KeyW,down:keys.KeyS,left:keys.KeyA,right:keys.KeyD,sprint:keys.KeyZ||keys.ShiftLeft,dash:input.dash,guard:input.guard,attack:input.attack}),input.slot];
 // Every press and release gets a step of its own, so a tap shorter than a frame still counts.
 function sendInput(){if(mine&&edges.length<8)edges.push(buttons())}
 function dropPrediction(){mine=null;pending=[];edges=[];stepDebt=0}
-function resetNet(){dropPrediction();seq=0;lastTick=0;netOver=false}
+function resetNet(){dropPrediction();seq=0;lastTick=0;lastWinner=null;netOver=false}
 function setHp(p,hp){if(p.hp===hp)return false;if(hp<p.hp)netHit(p,p.hp-hp);p.hp=hp;return true}
 // Hides a correction: the heir stays where it was drawn and eases over. A big one (respawn) just jumps.
 function ease(p,dx,dy){p.errX+=dx;p.errY+=dy;if(Math.hypot(p.errX,p.errY)>SNAP_PX)p.errX=p.errY=0}
