@@ -112,3 +112,38 @@ test('pages are told once about each shot, blow and block', t => {
   wait(100); wait(100);
   assert.deepEqual(told('gone').map(m => m.id), [shot.id]);
 });
+
+const names = room => [...room.players.values()].map(p => p.name);
+const rename = (room, who, name, extra = {}) => room.message(who, JSON.stringify({ type: 'rename', name, ...extra }));
+
+test('a player can change their own name, and everyone hears', t => {
+  const { heirs: [a, b], room, me } = setup(t);
+  rename(room, b, '  Robin  ');
+  assert.deepEqual(names(room), ['H0', 'Robin']);
+  assert.equal(a.got.at(-1).players[1].name, 'Robin');
+  assert.equal(b.got.at(-1).players[1].name, 'Robin');
+  rename(room, b, 'Mine', { id: me(a).id });
+  assert.deepEqual(names(room), ['H0', 'Mine']);
+});
+test('a new name follows the rules for joining: 16 characters at most, and it may be taken', t => {
+  const { heirs: [a, b], room } = setup(t);
+  rename(room, a, 'x'.repeat(40));
+  rename(room, b, 'x'.repeat(16));
+  assert.deepEqual(names(room), ['x'.repeat(16), 'x'.repeat(16)]);
+});
+test('an empty or broken name keeps the old one, and tells nobody', t => {
+  const { heirs: [a], room } = setup(t), heard = a.got.length;
+  for (const bad of ['', '   ', null, 7, ['a'], { a: 1 }]) rename(room, a, bad);
+  rename(room, { send() {}, close() {} }, 'Stranger');
+  assert.deepEqual(names(room), ['H0', 'H1']);
+  assert.equal(a.got.length, heard);
+});
+test('names are fixed during a match and open again once it is won', t => {
+  const { heirs: [a], room, start } = setup(t);
+  start();
+  rename(room, a, 'Sneaky');
+  assert.equal(names(room)[0], 'H0');
+  room.winner = room.players.get(a).id;
+  rename(room, a, 'Champion');
+  assert.equal(names(room)[0], 'Champion');
+});

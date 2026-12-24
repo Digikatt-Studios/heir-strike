@@ -7,7 +7,10 @@ globalThis.HeirRoom = (() => {
   const REWIND_MS = 400;    // furthest back a sword swing may be judged
   const MAX_RUNS = 300;
   const BLAST = 58;         // how far a bomb reaches
+  const MAX_NAME = 16;
   const AFK = [0, 1], SPARE = 20; // letting go must not use up the steps they need to catch up when they return
+
+  const cleanName = name => typeof name === 'string' ? name.trim().slice(0, MAX_NAME).trim() : '';
 
   // A room for up to four. It has the last word on hits, deaths and the winner, and runs in the host's browser.
   // It knows nothing about how messages travel: a sock is { send(raw), fast(raw) }, where fast may lose messages.
@@ -34,6 +37,7 @@ globalThis.HeirRoom = (() => {
         this.started = true;
         this.broadcast();
       }
+      if (msg.type === 'rename') this.rename(p, msg);
       if (msg.type === 'cmd') this.command(p, msg);
     }
 
@@ -46,10 +50,18 @@ globalThis.HeirRoom = (() => {
       const color = [0, 1, 2, 3].find(i => !taken.has(i));
       const now = Date.now();
       // t counts every step this player has lived; ack is the last of their own steps we have taken in.
-      const p = { ...spawn(color), id: crypto.randomUUID(), name: (typeof msg.name === 'string' && msg.name || 'Heir').slice(0, 16), color, hp: 100, lives: 3, slot: 1, hitSet: new Set(), deadUntil: 0, t: 0, ack: 0, seen: {}, trail: [], banked: 0, bankedAt: now, heardAt: now };
+      const p = { ...spawn(color), id: crypto.randomUUID(), name: cleanName(msg.name) || 'Heir', color, hp: 100, lives: 3, slot: 1, hitSet: new Set(), deadUntil: 0, t: 0, ack: 0, seen: {}, trail: [], banked: 0, bankedAt: now, heardAt: now };
       this.players.set(ws, p);
       const host = [...this.players.values()][0].id;
       ws.send(JSON.stringify({ type: 'welcome', id: p.id, host }));
+      this.broadcast();
+    }
+
+    // Only your own name, and not in the middle of a match. An empty one changes nothing.
+    rename(p, msg) {
+      const name = cleanName(msg.name);
+      if (!name || name === p.name || (this.started && !this.winner)) return;
+      p.name = name;
       this.broadcast();
     }
 
