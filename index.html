@@ -197,7 +197,7 @@ function netTick(m){if(m.n<=lastTick||!started)return;lastTick=m.n;const now=per
 function flushSteps(now){const recent=pending.slice(-MAX_RESEND),runs=[];for(const [bits,slot] of recent){const run=runs.at(-1);if(run&&run[1]===bits&&run[2]===slot)run[0]++;else runs.push([1,bits,slot])}if(!runs.length)return;
  const cmd={type:'cmd',seq,runs};if(mine.attack>0)cmd.seen=Object.fromEntries([...players.values()].filter(p=>p.id!==myId&&p.playhead).map(p=>[p.color,Math.round(p.playhead*10)/10]));wire?.fast(JSON.stringify(cmd));lastSend=now}
 function moveMine(me,dt,now){stepDebt+=dt;let urgent=false;
- while(stepDebt>=Sim.STEP){stepDebt-=Sim.STEP;if(netOver)continue;const edge=edges.shift(),step=edge||buttons();urgent=urgent||!!edge;prevX=mine.x;prevY=mine.y;
+ while(stepDebt>=Sim.STEP){stepDebt-=Sim.STEP;if(netOver){edges=[];continue}const edge=edges.shift(),step=edge||buttons();urgent=urgent||!!edge;prevX=mine.x;prevY=mine.y;
   if(Sim.step(mine,...step)?.swing)noise(1100,.11,.12);
   pending.push(step);seq++}
  if(urgent||now-lastSend>=SEND_MS)flushSteps(now);
