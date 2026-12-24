@@ -169,7 +169,13 @@ globalThis.HeirUI = (() => {
     button.setAttribute('aria-expanded', String(open));
     if (!open && panel.contains(document.activeElement)) button.focus();
   };
+  // The sliders stay where you left them.
+  const saved = slider => 'heir-strike:' + slider.id;
   addEventListener('DOMContentLoaded', () => {
+    for (const slider of document.querySelectorAll('.fx input')) {
+      try { slider.value = localStorage.getItem(saved(slider)) ?? slider.value; } catch {}
+      slider.addEventListener('change', () => { try { localStorage.setItem(saved(slider), slider.value); } catch {} });
+    }
     $('open-options').onclick = e => { api.options($('options').hidden); e.currentTarget.blur(); };
     addEventListener('keydown', e => { if (e.code === 'Escape') api.options(false); });
     addEventListener('pointerdown', e => { if (!e.target.closest('#options, #open-options')) api.options(false); });
