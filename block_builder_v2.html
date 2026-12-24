@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heir Strike block builder</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8ece4;--panel:#fbfcf8;--ink:#1d2a20;--line:#b5c0ae}
+@media(prefers-color-scheme:dark){:root{--bg:#18211b;--panel:#222d25;--ink:#e6eddf;--line:#46554a}}
+body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+main{flex:1;display:flex;min-height:0}#side{width:370px;display:flex;flex-direction:column;gap:6px;padding:8px;border-right:1px solid var(--line)}
+#pal{flex:1;overflow:auto;border:1px solid var(--line)}#work{flex:1;overflow:auto;padding:12px}canvas{image-rendering:pixelated;cursor:crosshair;display:block}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 7px}
+textarea{height:150px;font:12px ui-monospace,monospace;white-space:pre}input[type=number]{width:52px}
+</style></head><body>
+<header><label>Tileset <input type="file" id="png" accept="image/png"></label><label>CSV <input type="file" id="csv" accept=".csv"></label>
+<label>Tile px <input type="number" id="ts" value="16"></label><label>Block x <input type="number" id="bx" value="0" min="0" max="6"></label><label>y <input type="number" id="by" value="0" min="0" max="6"></label>
+<label>Paint on <select id="layer"><option>ground</option><option>object</option></select></label><label><input type="checkbox" id="erase"> Erase</label><label><input type="checkbox" id="coll"> Show solid</label>
+<button id="undo">Undo</button><button id="save">Save to game folder</button></header>
+<main><div id="side"><textarea id="code" spellcheck="false" placeholder="Paste block code here:&#10;legend: g=DLG005 t=TRE001&#10;ground:&#10;g g g DLG001 ...&#10;object:&#10;. . t . ..."></textarea>
+<div><button id="render">Render code</button> <button id="export">Write code from canvas</button></div>
+<input id="find" placeholder="Find tile by code or name, then Enter"><div id="pal"><canvas id="p" width="0" height="0"></canvas></div></div>
+<div id="work"><p id="status" role="status">Load the tileset and CSV, then paste code or paint.</p><canvas id="m"></canvas></div></main>
+<script>
+const $=id=>document.getElementById(id),m=$('m'),p=$('p'),g=m.getContext('2d'),pg=p.getContext('2d'),W=30,H=17,D=32;
+let img,info={},byPos={},pick={c:0,r:0,w:1,h:1},history=[];
+const blank=()=>({ground:Array(W*H).fill(-1),object:Array(W*H).fill(-1)});let map=blank();
+const ts=()=>+$('ts').value||16,cols=()=>img?Math.floor(img.width/ts()):1,say=t=>$('status').textContent=t;
+const isSolid=i=>['object','ground'].some(l=>map[l][i]>=0&&byPos[map[l][i]]?.solid==='yes');
+function draw(){m.width=W*D;m.height=H*D;g.imageSmoothingEnabled=false;const s=ts(),n=cols();
+ for(const l of ['ground','object'])map[l].forEach((t,i)=>{if(t>=0&&img)g.drawImage(img,t%n*s,Math.floor(t/n)*s,s,s,i%W*D,Math.floor(i/W)*D,D,D)});
+ g.strokeStyle='#8886';for(let i=0;i<W*H;i++){const x=i%W*D,y=Math.floor(i/W)*D;g.strokeRect(x+.5,y+.5,D,D);if($('coll').checked&&isSolid(i)){g.fillStyle='#ff2d7566';g.fillRect(x,y,D,D)}}}
+function palette(){if(!img)return;const z=ts()<24?2:1,s=ts()*z;p.width=img.width*z;p.height=img.height*z;pg.imageSmoothingEnabled=false;pg.drawImage(img,0,0,p.width,p.height);pg.strokeStyle='#ff2d75';pg.lineWidth=3;pg.strokeRect(pick.c*s,pick.r*s,pick.w*s,pick.h*s)}
+function index(){byPos={};for(const k in info){const t=info[k];byPos[t.row*cols()+t.column*1]=t}}
+$('png').onchange=e=>{const i=new Image();i.onload=()=>{img=i;index();palette();draw()};if(e.target.files[0])i.src=URL.createObjectURL(e.target.files[0])};
+function parseCSV(text){const out=[[]];let v='',q=false;for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){v+='"';i++}else q=false}else v+=c}else if(c==='"')q=true;else if(c===','){out.at(-1).push(v);v=''}else if(c==='\n'){out.at(-1).push(v);v='';out.push([])}else if(c!=='\r')v+=c}out.at(-1).push(v);return out}
+$('csv').onchange=async e=>{const [head,...rows]=parseCSV((await e.target.files[0].text()).replace(/^\uFEFF/,''));info={};for(const r of rows){const o=Object.fromEntries(head.map((h,i)=>[h,r[i]||'']));if(o.code)info[o.code]=o}index();draw();say(Object.keys(info).length+' tile codes loaded.')};
+const keep=()=>{history.push(JSON.stringify(map));if(history.length>50)history.shift()};
+$('render').onclick=()=>{if(!img||!Object.keys(info).length)return say('Load the tileset and CSV first.');const next=blank(),legend={},bad=new Set(),count={ground:0,object:0};let layer;
+ for(const line of $('code').value.split('\n')){const t=line.trim();if(!t||t.startsWith('#')||t.startsWith('```'))continue;
+  if(t.startsWith('legend:')){for(const [,k,v] of t.matchAll(/(\S+?)\s*=\s*(\S+)/g))legend[k.replace('legend:','')]=v;continue}
+  const head=t.match(/^(ground|object):$/);if(head){layer=head[1];continue}
+  if(!layer)continue;const cells=t.split(/\s+/),y=count[layer]++;if(y>=H){bad.add(layer+' has more than '+H+' rows');continue}
+  if(cells.length!==W)bad.add(`${layer} row ${y+1} has ${cells.length} tiles, not ${W}`);
+  cells.slice(0,W).forEach((c,x)=>{if(c==='.')return;const o=info[legend[c]||c];if(o)next[layer][y*W+x]=o.row*cols()+o.column*1;else bad.add('unknown code '+c)})}
+ if(count.ground!==H)bad.add(`ground has ${count.ground} rows, not ${H}`);keep();map=next;draw();say(bad.size?'Rendered with problems: '+[...bad].slice(0,6).join('; '):'Block rendered.')};
+$('export').onclick=()=>{const out=[];for(const l of ['ground','object']){out.push(l+':');for(let y=0;y<H;y++)out.push(map[l].slice(y*W,(y+1)*W).map(t=>t<0?'.':byPos[t]?.code||'.').join(' '))}$('code').value=out.join('\n');say('Code written. Tiles without a CSV code show as dots.')};
+let from,painting=false;const cell=(e,s)=>[Math.floor(e.offsetX/s),Math.floor(e.offsetY/s)],ps=()=>ts()*(ts()<24?2:1);
+p.onmousedown=e=>{from=cell(e,ps())};
+p.onmouseup=e=>{if(!from)return;const [x,y]=cell(e,ps());pick={c:Math.min(x,from[0]),r:Math.min(y,from[1]),w:Math.abs(x-from[0])+1,h:Math.abs(y-from[1])+1};from=null;palette();const t=byPos[pick.r*cols()+pick.c];say(t?`${t.code}: ${t.name} (${pick.w}×${pick.h} selected)`:`${pick.w}×${pick.h} selected`);if(t&&t.layer)$('layer').value=t.layer};
+function paint(e){const [x,y]=cell(e,D),l=map[$('layer').value];for(let j=0;j<pick.h;j++)for(let i=0;i<pick.w;i++)if(x+i<W&&y+j<H)l[(y+j)*W+x+i]=$('erase').checked?-1:(pick.r+j)*cols()+pick.c+i;draw()}
+m.onmousedown=e=>{if(!img)return;keep();painting=true;paint(e)};m.onmousemove=e=>{if(painting)paint(e)};onmouseup=()=>painting=false;
+$('undo').onclick=()=>{if(history.length){map=JSON.parse(history.pop());draw()}};$('coll').onchange=draw;$('ts').onchange=()=>{index();palette();draw()};
+$('find').onkeydown=e=>{if(e.key!=='Enter')return;const q=$('find').value.trim().toLowerCase(),t=info[q.toUpperCase()]||Object.values(info).find(t=>t.name.toLowerCase().includes(q));if(!t||!img)return say('No tile matches that.');pick={c:+t.column,r:+t.row,w:1,h:1};palette();$('pal').scrollTo(t.column*ps()-60,t.row*ps()-60);say(t.code+': '+t.name)};
+let folder;
+$('save').onclick=async()=>{const x=+$('bx').value,y=+$('by').value,name=`block_${x}_${y}.js`,data={w:W,h:H,tile:ts(),columns:cols(),ground:map.ground,object:map.object,solid:map.ground.map((_,i)=>isSolid(i)?1:0)},text=`(window.BLOCKS=window.BLOCKS||{})['${x},${y}']=${JSON.stringify(data)};\n`;
+ if(window.showDirectoryPicker){try{folder=folder||await showDirectoryPicker({mode:'readwrite'});const dir=await folder.getDirectoryHandle('maps',{create:true}),w=await(await dir.getFileHandle(name,{create:true})).createWritable();await w.write(text);await w.close();return say('Saved maps/'+name)}catch(err){folder=null;if(err.name==='AbortError')return say('Save cancelled.')}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();say(`Downloaded ${name}. Move it into your game’s maps folder.`)};
+draw();
+</script></body></html>

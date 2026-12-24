@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heir Strike tile labeller</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8ece4;--panel:#fbfcf8;--ink:#1d2a20;--line:#b5c0ae;--mark:#d6336c}
+@media(prefers-color-scheme:dark){:root{--bg:#18211b;--panel:#222d25;--ink:#e6eddf;--line:#46554a;--mark:#ff6b9d}}
+body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;height:100vh}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+main{flex:1;display:flex;min-height:0}#view{flex:1;overflow:auto;padding:14px}canvas{image-rendering:pixelated;cursor:pointer}
+aside{width:260px;overflow:auto;padding:14px;background:var(--panel);border-left:1px solid var(--line)}
+label{display:block;margin-bottom:8px}header label{margin:0}
+input,select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 8px}
+aside input,aside select{width:100%;box-sizing:border-box}input[type=number]{width:70px}
+</style></head><body>
+<header><label>Add tileset PNGs <input type="file" id="png" accept="image/png" multiple></label><button id="clear">Clear image</button><button id="savepng">Download stitched PNG</button>
+<label>Columns <input type="number" id="cols" min="1" value="8"></label>
+<label>Zoom <input type="number" id="zoom" min="1" max="8" value="2"></label>
+<label>Import CSV <input type="file" id="csv" accept=".csv"></label>
+<button id="save">Download CSV</button><span id="status" role="status">Load your tileset PNG to start.</span></header>
+<main><div id="view"><canvas id="c" width="0" height="0"></canvas></div>
+<aside><p id="which">Click a tile to label it. Shift-click to select several.</p><div id="form"></div><button id="add">Add CSV column</button></aside></main>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d');
+let img,fields=['code','name','layer','solid','edges','notes'],tiles={},sel=[],dirty=false;
+const choices={layer:['','ground','object'],solid:['','no','yes']};
+const size=()=>img.width/Math.max(1,Math.floor(+$('cols').value||1));
+function draw(){if(!img)return;const s=size(),z=+$('zoom').value||1,d=s*z;c.width=img.width*z;c.height=img.height*z;g.imageSmoothingEnabled=false;g.drawImage(img,0,0,c.width,c.height);
+ g.strokeStyle='#8888';g.lineWidth=1;for(let x=0;x<=c.width+.1;x+=d){g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()}for(let y=0;y<=c.height+.1;y+=d){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke()}
+ g.font='11px system-ui';for(const k in tiles){const [x,y]=k.split(',').map(Number),code=tiles[k].code;if(!code)continue;g.fillStyle='#000b';g.fillRect(x*d,y*d,g.measureText(code).width+4,13);g.fillStyle='#fff';g.fillText(code,x*d+2,y*d+10)}
+ g.strokeStyle='#ff2d75';g.lineWidth=3;for(const k of sel){const [x,y]=k.split(',').map(Number);g.strokeRect(x*d+1.5,y*d+1.5,d-3,d-3)}
+ const n=Object.values(tiles).filter(t=>t.code).length,codes=Object.values(tiles).map(t=>t.code).filter(Boolean),dup=[...new Set(codes.filter((v,i)=>codes.indexOf(v)!==i))];
+ $('status').textContent=`Tile size ${+s.toFixed(2)}px, ${n} labelled`+(Number.isInteger(s)?'':'. Columns don’t divide the image evenly')+(dup.length?'. Duplicate codes: '+dup.join(', '):'')}
+function form(){$('form').textContent='';if(!sel.length)return;$('which').textContent=sel.length>1?`${sel.length} tiles selected. A change applies to all of them.`:`Column ${sel[0].split(',')[0]}, row ${sel[0].split(',')[1]} (counting from 0)`;
+ for(const f of fields){if(f==='code'&&sel.length>1)continue;const l=document.createElement('label'),el=document.createElement(choices[f]?'select':'input');l.textContent=f;
+  if(choices[f])for(const o of choices[f])el.add(new Option(o,o));
+  const vals=sel.map(k=>tiles[k]?.[f]||'');el.value=vals.every(v=>v===vals[0])?vals[0]:'';
+  el.oninput=()=>{for(const k of sel)(tiles[k]=tiles[k]||{})[f]=el.value.trim();dirty=true;draw()};l.append(el);$('form').append(l)}}
+c.onclick=e=>{const d=size()*(+$('zoom').value||1),x=Math.floor(e.offsetX/d),y=Math.floor(e.offsetY/d);if((x+1)*d>c.width+.1||(y+1)*d>c.height+.1)return;const k=x+','+y;
+ sel=e.shiftKey?(sel.includes(k)?sel.filter(v=>v!==k):[...sel,k]):[k];draw();form()};
+$('png').onchange=async e=>{const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));if(!files.length)return;
+ const s=img?size():32,up=v=>Math.ceil(v/s)*s,added=await Promise.all(files.map(f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)}))),all=img?[img,...added]:added;
+ const out=document.createElement('canvas');out.width=Math.max(...all.map(i=>up(i.width)));out.height=all.reduce((h,i)=>h+up(i.height),0);let y=0;for(const i of all){out.getContext('2d').drawImage(i,0,y);y+=up(i.height)}
+ img=out;sel=[];$('cols').value=Math.round(out.width/s);e.target.value='';draw();form()};
+$('clear').onclick=()=>{img=null;sel=[];c.width=c.height=0;form();$('status').textContent='Image cleared. Your labels are kept.'};
+$('savepng').onclick=()=>{if(!img)return;img.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='tileset.png';a.click()})};
+$('cols').oninput=()=>{sel=[];draw();form()};$('zoom').oninput=draw;
+$('add').onclick=()=>{const l=document.createElement('input'),b=document.createElement('button');l.placeholder='New column name';b.textContent='Create column';$('add').before(l,b);l.focus();
+ b.onclick=()=>{const n=l.value.trim().toLowerCase();if(n&&!fields.includes(n)&&n!=='column'&&n!=='row'){fields.push(n);l.remove();b.remove();form()}}};
+const q=v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+$('save').onclick=()=>{const rows=[['code','column','row',...fields.slice(1)]];
+ for(const k in tiles){const t=tiles[k],[x,y]=k.split(',');if(fields.some(f=>t[f]))rows.push([t.code||'',x,y,...fields.slice(1).map(f=>t[f]||'')])}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='tiles.csv';a.click();dirty=false};
+function parse(text){const out=[[]];let v='',inq=false;for(let i=0;i<text.length;i++){const ch=text[i];if(inq){if(ch==='"'){if(text[i+1]==='"'){v+='"';i++}else inq=false}else v+=ch}else if(ch==='"')inq=true;else if(ch===','){out.at(-1).push(v);v=''}else if(ch==='\n'){out.at(-1).push(v);v='';out.push([])}else if(ch!=='\r')v+=ch}out.at(-1).push(v);return out}
+$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;const [head,...rows]=parse((await file.text()).replace(/^\uFEFF/,''));
+ if(!head.includes('column')||!head.includes('row')){$('status').textContent='That CSV needs “column” and “row” headings.';return}
+ fields=[...new Set([...fields,...head.filter(h=>h&&h!=='column'&&h!=='row')])];tiles={};
+ for(const r of rows){const o=Object.fromEntries(head.map((h,i)=>[h,r[i]||'']));if(o.column===''||o.row==='')continue;const {column,row,...rest}=o;tiles[column+','+row]=rest}
+ sel=[];dirty=false;draw();form();if(!img)$('status').textContent='CSV imported. Now load the tileset PNG.';e.target.value=''};
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+</script></body></html>
