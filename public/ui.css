@@ -29,9 +29,10 @@ canvas,.icon,.face,.victor,.scene,.hearts i{image-rendering:pixelated}
 .panel,.pack-panel{border:solid transparent;border-width:calc(10*var(--u)) calc(10*var(--u)) calc(12*var(--u));border-image:url(ui/tablet.png) 120 120 144 fill;color:var(--ink);padding:calc(3*var(--u)) calc(4*var(--u))}
 .panel button,.pack-close,.open-options{border:solid transparent;border-width:calc(4*var(--u)) calc(4*var(--u)) calc(6*var(--u));border-image:url(ui/stone.png) 48 48 72 fill;background:none;color:var(--ink);padding:calc(1*var(--u)) calc(4*var(--u)) calc(2*var(--u));min-height:44px;cursor:pointer;touch-action:manipulation}
 .panel button.main{border-image-source:url(ui/wood.png)}
-@media(hover:hover){.panel button:hover,.pack-close:hover,.open-options:hover{border-image-source:url(ui/stone-lit.png)}.panel button.main:hover{border-image-source:url(ui/wood-lit.png)}}
-.panel button:active,.pack-close:active,.open-options:active,.open-options[aria-expanded=true]{border-image-source:url(ui/stone-in.png);padding-top:calc(3*var(--u));padding-bottom:0}
-.panel button.main:active{border-image-source:url(ui/wood-in.png)}
+@media(hover:hover){.panel button:where(:enabled):hover,.pack-close:hover,.open-options:hover{border-image-source:url(ui/stone-lit.png)}.panel button.main:where(:enabled):hover{border-image-source:url(ui/wood-lit.png)}}
+.panel button:where(:enabled):active,.pack-close:active,.open-options:active,.open-options[aria-expanded=true]{border-image-source:url(ui/stone-in.png);padding-top:calc(3*var(--u));padding-bottom:0}
+.panel button.main:where(:enabled):active{border-image-source:url(ui/wood-in.png)}
+/* Off: flat, without outline or lip. Nothing answers to the pointer: the rules above are for enabled buttons only. */
 .panel button:disabled{border-image-source:url(ui/stone-off.png);color:#4b3640;cursor:default;padding-top:calc(3*var(--u));padding-bottom:0}
 input:not([type=range]){width:100%;min-width:0;min-height:44px;border:solid transparent;border-width:calc(4*var(--u));border-image:url(ui/field.png) 48 fill;background:none;color:var(--ink);padding:0 calc(2*var(--u));outline-offset:0}
 ::placeholder{color:#7c5748;opacity:1}
@@ -127,7 +128,7 @@ h2{margin:0;font:400 var(--title)/1 'Jacquard 24',serif;color:var(--wood);overfl
 .slot.off .icon{filter:grayscale(1);opacity:.4}
 .slot.off::after{content:"";position:absolute;width:calc(18*var(--u));height:calc(2*var(--u));background:#e0394c;transform:rotate(-45deg)}
 .pack-button{pointer-events:auto;cursor:pointer;margin-left:10px;border-image-source:url(ui/board.png)}
-@media(hover:hover){.pack-button:hover,.inventory-grid .slot:hover{border-image-source:url(ui/wood-in.png)}}
+@media(hover:hover){.pack-button:hover,.inventory-grid .slot:where(:enabled):hover{border-image-source:url(ui/wood-in.png)}}
 .bow-charge{position:absolute;left:50%;bottom:64px;z-index:4;translate:-50%;display:none;align-items:center;gap:6px;pointer-events:none}
 .bow-charge.active{display:flex}
 .bow-charge .icon{background-image:url(ui/bow.png)}
@@ -157,6 +158,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;box-sizing:border-box
 .pack-close .icon{background-image:url(ui/close.png)}
 .inventory-grid{display:flex;justify-content:center;gap:8px}
 .inventory-grid .slot{width:72px;height:80px;align-content:center;gap:2px;cursor:pointer;color:var(--pale)}
+.inventory-grid .slot:disabled{cursor:default}
 .inventory-grid .in-hand{border-image-source:url(ui/wood.png);border-image-slice:48 48 72 fill;color:var(--ink)}
 .inventory-grid .in-hand kbd{color:var(--gold)}
 .inventory-grid .slot b{bottom:auto;top:-7px}
