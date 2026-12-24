@@ -209,6 +209,23 @@ KKKKKK....KKKKKK''',
 KSSSOK.....
 KKSSK......
 KKKK.......''',
+    'back': '''
+................
+................
+......KK........
+.....KNK........
+....KNNK........
+...KNNNKKKKKKK..
+..KNNNNNNNNNNK..
+.KNNNNNNNNNNNK..
+.KNNNNNNNNNNNK..
+..KNNNNNNNNNNK..
+...KNNNKKKKKKK..
+....KNNK........
+.....KNK........
+......KK........
+................
+................''',
     'close': '''
 ................
 ................
@@ -297,6 +314,50 @@ def tablet():
     return img
 
 
+def gate():
+    """A castle gate going up, ten pictures side by side. The bars gather speed and slow down again."""
+    width, height, left, right, top, floor = 40, 36, 10, 29, 9, 34
+    strip = Image.new('RGBA', (width * 10, height))
+    corner = [4, 2, 1, 1]
+    for i, up in enumerate([0, 0, 1, 3, 7, 12, 16, 18, 19, 19]):
+        img = Image.new('RGBA', (width, height))
+        for y in range(height):
+            for x in range(width):
+                side = 0 if y >= 7 else 3  # the wall is a little narrower than its battlements
+                if y < 7:
+                    if y < 3 and (x // 5) % 2:
+                        continue
+                    edge = y in (0, 6) or x in (0, width - 1) or y < 3 and x % 5 in (0, 4) and (x // 5) % 2 == 0 or y == 3 and (x // 5) % 2
+                    key = 'K' if edge else 'W' if y == 1 else 'S'
+                elif x < 3 or x > width - 4:
+                    continue
+                else:
+                    row = (y - 7) // 5
+                    joint = (y - 7) % 5 == 4 or (x + row % 2 * 4) % 8 == 0
+                    key = 'K' if x in (3, width - 4) or y == height - 1 else 'T' if joint else 'S'
+                    if y == 7:
+                        key = 'U'
+                step = corner[y - top] if 0 <= y - top < 4 else 0
+                if top - 1 <= y <= floor and left - 1 + step <= x <= right + 1 - step:
+                    inside = y >= top and left + step <= x <= right - step
+                    key = 'K'
+                    if inside:
+                        key = 'X' if y >= floor - 3 else 'e'
+                        if y >= floor - 3 and (x + y) % 5 == 0:
+                            key = 'N'
+                        line = y + up - top  # where in the bars, which hang from above
+                        if line <= floor - top - 1:
+                            if (x - left) % 4 in (1, 2):
+                                key = ('L' if (x - left) % 4 == 1 else 'M')
+                            elif line % 7 in (3, 4) and line < 22:
+                                key = 'M' if line % 7 == 3 else 'D'
+                        elif line == floor - top and (x - left) % 4 == 1:
+                            key = 'L'
+                img.putpixel((x, y), rgba(key))
+        strip.paste(img, (i * width, 0))
+    return strip
+
+
 def disc(size, fill, light, rim, alpha=235):
     """A round button. Drawn at the size it is shown, because circles do not stretch."""
     img, middle = Image.new('RGBA', (size, size)), (size - 1) / 2
@@ -366,6 +427,7 @@ def main():
     for name in names:
         save(draw(ICONS[name].split()), name)
     save(hearts(), 'hearts')
+    save(gate(), 'gate')
     save(tablet(), 'tablet', 12)
     save(frame(16, 'O', 'Y', 'O', lip=3, lip_colour='N'), 'wood', 12)
     save(frame(16, 'Y', 'G', 'Y', lip=3, lip_colour='N'), 'wood-lit', 12)
