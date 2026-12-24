@@ -28,7 +28,7 @@ globalThis.HeirRoom = (() => {
       const p = this.players.get(ws);
       if (!p) return;
       if (msg.type === 'start' && p.id === [...this.players.values()][0]?.id && this.players.size >= 2) {
-        if (this.winner) this.reset();
+        if (!this.started || this.winner) this.reset();
         this.started = true;
         this.broadcast();
       }

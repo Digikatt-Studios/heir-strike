@@ -77,3 +77,13 @@ test('a fifth player and an old page are turned away', t => {
     assert.equal(got[0].type, 'reject'); assert.ok(closed);
   }
 });
+
+test('a match with a new rival starts at full health', t => {
+  const { room, heirs: [a, b], start, wait, me } = setup(t);
+  start(); wait(100);
+  Object.assign(me(a), { hp: 4, lives: 1 });
+  room.remove(b);
+  room.message({ send() {}, fast() {}, close() {} }, JSON.stringify({ type: 'join', v: PROTOCOL }));
+  start();
+  assert.deepEqual([me(a).hp, me(a).lives], [100, 3]);
+});
