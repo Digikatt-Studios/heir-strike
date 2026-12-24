@@ -82,6 +82,7 @@ globalThis.HeirUI = (() => {
     for (const el of document.querySelectorAll('#items button')) {
       const item = el.dataset.item, nth = picks.indexOf(item);
       el.classList.toggle('in-hand', nth >= 0);
+      el.disabled = !can(item);
       fillSlot(el, item, { corner: nth < 0 ? '' : String(nth + 1), count: count(item), off: !can(item), text: NAMES[item] });
     }
   };
