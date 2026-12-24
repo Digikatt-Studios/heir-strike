@@ -88,16 +88,68 @@ globalThis.HeirUI = (() => {
   api.itemName = item => NAMES[item];
 
   // --- Rooms and results ----------------------------------------------------------------------------------------
-  // heirs: [{ name, color, you, host }]
-  api.roster = heirs => $('roster').replaceChildren(...Array.from({ length: 4 }, (_, i) => {
-    const heir = heirs[i], el = make('li', heir ? '' : 'empty');
-    if (!heir) { el.append(make('span', 'face'), make('span', 'heir-name', 'Empty')); return el; }
-    el.dataset.heir = heir.color;
-    const tags = [heir.you && 'You', heir.host && 'Host'].filter(Boolean).join(', ');
-    el.append(face(heir.color), make('span', 'heir-name', heir.name));
-    if (tags) el.append(make('em', '', tags));
-    return el;
-  }));
+  const MAX_NAME = 16;
+  let editing = null; // { row, input, stop } while you type a new name
+
+  function editName(row, button, name, rename) {
+    const input = make('input'), page = $('room'), view = globalThis.visualViewport;
+    input.maxLength = MAX_NAME;
+    input.value = name;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.enterKeyHint = 'done';
+    input.setAttribute('aria-label', 'Your name');
+    // A phone keyboard covers the lower half: leave that much room below, so the field can scroll above it.
+    const makeRoom = () => { const covered = innerHeight - view.height; page.style.paddingBottom = covered > 80 ? covered + 'px' : ''; input.scrollIntoView({ block: 'center' }); };
+    const stop = (save, refocus) => {
+      if (editing?.input !== input) return;
+      editing = null;
+      view?.removeEventListener('resize', makeRoom);
+      page.style.paddingBottom = '';
+      const typed = input.value.trim();
+      input.replaceWith(button);
+      if (refocus) button.focus();
+      if (save && typed && typed !== name) rename(typed);
+    };
+    input.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); stop(true, true); } else if (e.key === 'Escape') { e.stopPropagation(); stop(false, true); } };
+    input.onblur = () => stop(true, false);
+    editing = { row, input, stop };
+    button.replaceWith(input);
+    view?.addEventListener('resize', makeRoom);
+    input.focus();
+    input.select();
+  }
+
+  function rosterRow(heir, rename) {
+    const row = make('li', heir ? '' : 'empty');
+    if (!heir) { row.append(make('span', 'face'), make('span', 'heir-name', 'Empty')); return row; }
+    row.dataset.heir = heir.color;
+    const name = make('span', 'heir-name', heir.name), tags = [heir.you && 'You', heir.host && 'Host'].filter(Boolean).join(', ');
+    row.append(face(heir.color));
+    if (heir.you && rename) {
+      const button = make('button', 'rename');
+      button.type = 'button';
+      button.setAttribute('aria-label', `Change your name, ${heir.name}`);
+      button.append(name, icon('pencil'), make('em', '', tags));
+      button.onclick = () => editName(row, button, heir.name, rename);
+      row.append(button);
+    } else {
+      row.append(name);
+      if (tags) row.append(make('em', '', tags));
+    }
+    return row;
+  }
+  // heirs: [{ name, color, you, host }]. rename(name) is called with your new name; leave it out while names are fixed.
+  api.roster = (heirs, rename = null) => {
+    const mine = heirs.findIndex(heir => heir.you);
+    if (editing && (mine < 0 || !rename)) editing.stop(false, false);
+    // The row you are typing in stays in the page, or it would lose the keyboard. The others change around it.
+    const rows = Array.from({ length: 4 }, (_, i) => editing && i === mine ? editing.row : rosterRow(heirs[i], rename));
+    if (!editing) return $('roster').replaceChildren(...rows);
+    for (const row of [...$('roster').children]) if (row !== editing.row) row.remove();
+    editing.row.before(...rows.slice(0, mine));
+    editing.row.after(...rows.slice(mine + 1));
+  };
   api.victor = (color, title, again = 'Back to room') => {
     $('victor').dataset.heir = color;
     $('winner').textContent = title;

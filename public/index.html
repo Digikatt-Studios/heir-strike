@@ -79,7 +79,7 @@ function drawRoom(s){const g=s.add.graphics();g.fillStyle(0x26352c).fillRect(0,0
 // Text in the arena, drawn three times too big and scaled down so its pixels stay clean when the camera zooms.
 function arenaText(s,x,y,text,size,color){const t=s.add.text(x,y,text,{fontFamily:'"Jersey 10",monospace',fontSize:size+'px',color,stroke:'#141b1b',strokeThickness:2.6,resolution:3}).setOrigin(.5);t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);return t}
 function makeActor(data){let container=scene.add.container(data.x,data.y),shade=scene.add.ellipse(0,12,16,6,0x101913,.42),sprite=scene.add.sprite(0,-3,sheets[data.color],1).setOrigin(.5),slash=scene.add.sprite(0,0,'slash',0).setVisible(false),tag=arenaText(scene,0,-24,data.name,12.444,colors[data.color]);const body=scene.add.graphics();slash.on('animationcomplete',()=>slash.setVisible(false));container.add([shade,sprite,slash,body,tag]);return{...data,container,sprite,slash,body,tag,animClock:0,animFrame:0,sinceSwing:Infinity,sinceDash:Infinity,swingFace:data.face,kx:0,ky:0,buf:[],late:[],errX:0,errY:0}}
-function syncRoster(list){HeirUI.roster(list.map(p=>({name:p.name,color:p.color,you:p.id===myId,host:p.id===hostId})));const alone=list.length<2,start=document.getElementById('start');start.hidden=!host;start.disabled=alone;
+function syncRoster(list){HeirUI.roster(list.map(p=>({name:p.name,color:p.color,you:p.id===myId,host:p.id===hostId})),!started||netOver?rename:null);const alone=list.length<2,start=document.getElementById('start');start.hidden=!host;start.disabled=alone;
  showRoomMsg(host?(alone?'Send the code to a friend to start.':list.length+' of 4 here'):'Waiting for '+(list.find(p=>p.id===hostId)?.name||'the host')+' to start')}
 // Online play. Whoever creates the room runs its rules (room.js) in their own browser and plays through a wire that
 // goes nowhere; everyone else reaches it through net.js. wire is { send(raw), fast(raw) }, null while not in a room.
@@ -93,9 +93,11 @@ function hostRoom(code,tries=3){if(!openSession(code))return;const rules=new Hei
  session={close(){stopTicking();net.close()}}}
 function joinRoom(code){if(!openSession(code))return;session=HeirNet.join(code,{onOpen(link){wire=link;link.onmessage=raw=>{if(wire===link)receive(raw)};link.onclose=()=>{if(wire===link)backToLobby('Lost the connection to the host. Join again if the room is still open.')};sayHello()},
   onFail(why){session=null;showMsg(why==='no-room'?'No open room with that code. The host has to keep the game open.':'Could not reach the host. Check your internet and try again.')}})}
+// Also fills in the title screen, so the next room starts with the new name.
+function rename(name){document.getElementById('name').value=name;send('rename',{name})}
 function sayHello(){send('join',{v:Sim.PROTOCOL,name:document.getElementById('name').value.trim()||names[Math.floor(Math.random()*4)]+' Heir'})}
 function leaveRoom(){const old=session;session=null;wire=null;room='';old?.close()}
-function backToLobby(why){leaveRoom();started=false;resetArena();resetNet();['room','result'].forEach(id=>document.getElementById(id).classList.remove('show'));document.getElementById('lobby').classList.add('show');document.getElementById('phase').textContent='';HeirUI.party([]);HeirUI.clock(null);showMsg(why)}
+function backToLobby(why){leaveRoom();started=false;resetArena();resetNet();['room','result'].forEach(id=>document.getElementById(id).classList.remove('show'));document.getElementById('lobby').classList.add('show');document.getElementById('phase').textContent='';HeirUI.party([]);HeirUI.roster([]);HeirUI.clock(null);showMsg(why)}
 // Page timers slow to a crawl in a hidden tab; a worker's do not, so the host can look away without freezing the match.
 function ticker(ms,fn){const url=URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`])),worker=new Worker(url);worker.onmessage=fn;return()=>{worker.terminate();URL.revokeObjectURL(url)}}
 function receive(raw){let m;try{m=JSON.parse(raw)}catch{return}
@@ -106,7 +108,7 @@ function receive(raw){let m;try{m=JSON.parse(raw)}catch{return}
  if(m.type==='state'){started=m.started;const decided=m.winner&&m.winner===lastWinner;lastWinner=m.winner;netOver=!!m.winner;if(!started)dropPrediction();hostId=m.host;host=m.host===myId;updateWorld(m.players);syncRoster(m.players);if(decided)return;document.getElementById('room').classList.toggle('show',!started);document.getElementById('phase').textContent=started&&wire?.via==='relay'?'Relayed':'';
   if(started&&m.winner){const w=m.players.find(p=>p.id===m.winner);HeirUI.victor(w?.color??0,m.winner===myId?'You win!':(w?.name||'Heir')+' wins');const c=scene.cameras.main;c.zoomTo(1.82,100);scene.time.delayedCall(250,()=>c.zoomTo(1.7,220));clearTimeout(resultTimer);resultTimer=setTimeout(()=>document.getElementById('result').classList.add('show'),600)}else{clearTimeout(resultTimer);document.getElementById('result').classList.remove('show')}}}
 // Room changes: who is here and where they stand. Movement comes through netTick.
-function updateWorld(list){const alive=new Set(list.map(p=>p.id));for(const [id,p] of players)if(!alive.has(id)){p.container.destroy();players.delete(id)}for(const d of list){let p=players.get(d.id);if(!p){p=makeActor(d);players.set(d.id,p);if(d.id===myId)scene.cameras.main.startFollow(p.container,true,.14,.14)}setHp(p,d.hp)}renderHud([...players.values()])}
+function updateWorld(list){const alive=new Set(list.map(p=>p.id));for(const [id,p] of players)if(!alive.has(id)){p.container.destroy();players.delete(id)}for(const d of list){let p=players.get(d.id);if(!p){p=makeActor(d);players.set(d.id,p);if(d.id===myId)scene.cameras.main.startFollow(p.container,true,.14,.14)}if(p.name!==d.name){p.name=d.name;p.tag.setText(d.name).texture.setFilter(Phaser.Textures.FilterMode.LINEAR)}setHp(p,d.hp)}renderHud([...players.values()])}
 function renderHud(list){HeirUI.party(list.map(p=>({id:p.id,name:p.name,color:p.color,health:p.hp/100,you:p.id===myId,bars:p.id===myId?1:0})))}
 
  // Slot numbers the game server already understands. Traps have none: practice only.
