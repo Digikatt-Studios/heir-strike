@@ -36,6 +36,23 @@ jobs:
 
       - run: npm ci
 
+      - name: Check token format
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          t="$CLOUDFLARE_API_TOKEN"
+          echo "token length: ${#t}"
+          if [ "$t" = "${t//[^A-Za-z0-9_-]/}" ]; then
+            echo "charset: ok (only letters, digits, _ and -)"
+          else
+            echo "charset: unexpected characters present"
+          fi
+          if [ "$t" = "$(printf '%s' "$t" | tr -d '[:space:]')" ]; then
+            echo "whitespace: none"
+          else
+            echo "whitespace: present (leading, trailing or inside the token)"
+          fi
+
       - name: Deploy to Cloudflare
         uses: cloudflare/wrangler-action@v3
         with:
