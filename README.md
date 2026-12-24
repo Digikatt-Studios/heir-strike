@@ -11,7 +11,7 @@ A browser party arena prototype for up to four players. Rooms use a five-charact
 - J or left click: attack / hold and release to charge the bow
 - K or right click: hold the shield
 
-On a phone or tablet: the left thumb moves (push far to sprint), the right thumb has the two items in hand, dash, and two buttons that swap in the other items. PACK picks the items and holds the shake, flash and volume sliders. With a keyboard, those are behind the gear button, next to the full list of keys.
+On a phone or tablet: the left thumb moves (push far to sprint), the right thumb has the two items in hand, dash, and two buttons that swap in the other items. PACK picks the items and holds the shake, flash, volume and music sliders. With a keyboard, those are behind the gear button, next to the full list of keys.
 
 ## How online play works
 
@@ -25,6 +25,7 @@ Whoever creates the room runs the match in their own browser; the others connect
 | `public/index.html` | The page, drawing, input, solo practice and prediction. `index.html` in the root is a copy. |
 | `public/ui.js`, `ui.css` | The look: hearts, items, pack, room and result screens. |
 | `public/sound.js` | Every sound effect, made in code. Also wakes the browser's audio on the first tap. |
+| `public/music.js` | The music, written as notes and played in the browser. Change a tune at the top of the file. |
 | `public/ui/` | Pictures and fonts. `tools/ui-art.py` draws the pictures from `tileset.png` and the character sheets. |
 | `public/touch.js`, `touch.css` | Touch controls and the phone layout. They press the same keys as a keyboard. |
 | `src-worker.js` | Serves the page and relays messages. No game rules. |

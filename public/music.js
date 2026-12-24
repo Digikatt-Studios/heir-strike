@@ -195,8 +195,8 @@ globalThis.HeirMusic = (() => {
     }
 
     return {
-      begin(name, at) {
-        const { sounds, from, to, once } = score(name), bus = ctx.createGain(), desk = {};
+      begin(name, begins, skip = 0) {
+        const { sounds, from, to, once } = score(name), bus = ctx.createGain(), desk = {}, at = begins - skip; // skip: seconds already heard
         for (const [voice, [level, side, wet]] of Object.entries(MIX)) {
           const channel = desk[voice] = ctx.createGain(), pan = ctx.createStereoPanner(), send = ctx.createGain();
           channel.gain.value = level; pan.pan.value = side; send.gain.value = wet;
@@ -217,7 +217,8 @@ globalThis.HeirMusic = (() => {
               i++;
             }
           },
-          fadeIn(length) { for (const { gain } of [bus, bus.echo]) { gain.setValueAtTime(0, at); gain.linearRampToValueAtTime(1, at + length); } },
+          fadeIn(length) { for (const { gain } of [bus, bus.echo]) { gain.setValueAtTime(0, begins); gain.linearRampToValueAtTime(1, begins + length); } },
+          played: () => Math.max(0, ctx.currentTime - at),
           stop(length) {
             const now = ctx.currentTime;
             for (const { gain } of [bus, bus.echo]) { gain.cancelScheduledValues(now); gain.setTargetAtTime(0, now, length / 4); }
@@ -232,15 +233,16 @@ globalThis.HeirMusic = (() => {
   if (typeof document === 'undefined') return api;
 
   // --- On the page --------------------------------------------------------------------------------------------------
-  // Its own AudioContext, so it can go to sleep without touching the game's sounds: with the slider at 0, or the tab hidden.
-  const AHEAD = 1, EVERY_MS = 200;
+  // Shares the page's one audio context (sound.js), which wakes at the first tap or key. With the slider at 0 or the
+  // tab hidden nothing is played at all, and the tune picks up where it was.
+  const AHEAD = 1, EVERY_MS = 200, NAP = .4;
   const stage = director(), $ = id => document.getElementById(id);
-  let ctx, master, players, current = null, timer = 0, awake = false, touched = false, resting = 0;
+  let ctx, master, players, current = null, paused = null, timer = 0, awake = false, resting = 0;
   const level = () => { const v = Number($('fx-music').value) / 100; return v * v; };
 
-  function start(fadeOut, fadeIn) {
+  function start(fadeOut, fadeIn, skip = 0) {
     current?.stop(fadeOut);
-    current = players.begin(stage.now, ctx.currentTime + .06);
+    current = players.begin(stage.now, ctx.currentTime + .06, skip);
     if (fadeIn) current.fadeIn(fadeIn);
     current.fill(ctx.currentTime + AHEAD);
   }
@@ -250,30 +252,27 @@ globalThis.HeirMusic = (() => {
     if (stage.now === 'lobby') start(1, 1.2); else start(stage.now === 'match' ? .5 : .25, 0);
   }
   function pump() {
-    if (ctx.state !== 'running') return;
     current.fill(ctx.currentTime + AHEAD);
     if (ctx.currentTime > current.ends) { stage.rest(); follow(); }
   }
   function wake() {
-    const want = touched && !document.hidden && level() > 0;
-    if (want && !ctx) {
-      ctx = new AudioContext({ latencyHint: 'playback' }); master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination); players = band(ctx, master);
-    }
-    if (!ctx) return;
-    clearTimeout(resting);
-    master.gain.cancelScheduledValues(ctx.currentTime);
-    master.gain.setTargetAtTime(want ? level() : 0, ctx.currentTime, .08);
+    const want = !!HeirSound.audio() && !document.hidden && level() > 0;
+    if (want && !ctx) { ctx = HeirSound.audio(); master = ctx.createGain(); master.gain.value = level(); players = band(ctx, master); }
+    if (want) master.gain.setTargetAtTime(level(), ctx.currentTime, .05);
+    if (want === awake) return;
+    awake = want;
     if (want) {
-      if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      if (awake) return;
-      awake = true;
-      // An ending nobody was there to hear is over by now.
-      if (current && current.name !== stage.now && score(stage.now).once) stage.rest();
-      if (current) follow(); else start(0, 0);
+      clearTimeout(resting);
+      master.connect(ctx.destination);
+      // An ending that was cut off, or that nobody was there to hear, is over by now.
+      if (score(stage.now).once) stage.rest();
+      if (paused?.name === stage.now) start(0, .3, paused.played); else start(0, 0);
       timer = setInterval(pump, EVERY_MS);
-    } else if (awake) {
-      awake = false; clearInterval(timer);
-      resting = setTimeout(() => ctx.suspend(), 400);
+    } else {
+      clearInterval(timer);
+      paused = { name: current.name, played: current.played() };
+      current.stop(NAP); current = null;
+      resting = setTimeout(() => master.disconnect(), NAP * 1500 + 200);
     }
   }
   Object.defineProperty(api, 'playing', { get: () => awake && ctx.state === 'running' ? current.name : null });
@@ -283,8 +282,8 @@ globalThis.HeirMusic = (() => {
     const watch = new MutationObserver(look);
     for (const id of ['lobby', 'room', 'result']) watch.observe($(id), { attributes: true, attributeFilter: ['class'] });
     $('fx-music').addEventListener('input', wake);
-    // Browsers keep sound off until the first tap or key; phones only count a finished tap.
-    for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, () => { touched = true; if (!awake || ctx.state !== 'running') wake(); }, true);
+    // Browsers keep sound off until the first tap or key; phones only count a finished tap. sound.js hears these first.
+    for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, wake, true);
     document.addEventListener('visibilitychange', wake);
   });
   return api;
