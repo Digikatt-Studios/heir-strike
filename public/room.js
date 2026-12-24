@@ -44,7 +44,7 @@ globalThis.HeirRoom = (() => {
       const color = [0, 1, 2, 3].find(i => !taken.has(i));
       const now = Date.now();
       // t counts every step this player has lived; ack is the last of their own steps we have taken in.
-      const p = { ...spawn(color), id: crypto.randomUUID(), name: String(msg.name || 'Heir').slice(0, 16), color, hp: 100, lives: 3, slot: 1, hitSet: new Set(), deadUntil: 0, t: 0, ack: 0, seen: {}, trail: [], banked: 0, bankedAt: now, heardAt: now };
+      const p = { ...spawn(color), id: crypto.randomUUID(), name: (typeof msg.name === 'string' && msg.name || 'Heir').slice(0, 16), color, hp: 100, lives: 3, slot: 1, hitSet: new Set(), deadUntil: 0, t: 0, ack: 0, seen: {}, trail: [], banked: 0, bankedAt: now, heardAt: now };
       this.players.set(ws, p);
       const host = [...this.players.values()][0].id;
       ws.send(JSON.stringify({ type: 'welcome', id: p.id, host }));
