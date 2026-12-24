@@ -24,24 +24,14 @@ globalThis.HeirTouch = (() => {
   api.coarse = matchMedia('(pointer:coarse)').matches;
   if (api.coarse) root.classList.add('touchable', 'touch');
 
-  const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const ICONS = {
-    sword: svg('<path d="M20 4 9 15M20 4h-4L7 13M20 4v4l-9 9M5 12l7 7M8 16l-4 4"/>'),
-    shield: svg('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6zM12 7v9M9 11h6"/>'),
-    bow: svg('<path d="M6 3c9 1 14 6 15 15M6 3l15 15M4 20 16 8M12 8h4v4M4 16v4h4"/>'),
-    bomb: svg('<circle cx="10" cy="14" r="6.5" fill="currentColor"/><path d="m15 9 2-2c1-2 3-1 4-3"/>'),
-    trap: svg('<circle cx="12" cy="12" r="8"/><path d="M12 4v5M12 20v-5M4 12h5M20 12h-5M6 6l4 4M18 18l-4-4M18 6l-4 4M6 18l4-4"/>'),
-    dash: svg('<path d="m5 5 7 7-7 7M12 5l7 7-7 7"/>'),
-    pack: svg('<path d="M5 9h14v11H5zM8 9V7a4 4 0 0 1 8 0v2M9 14h6"/>'),
-    full: svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
-  };
-  const BUTTONS = [['act0', 'KeyJ'], ['act1', 'KeyK'], ['dash', 'Space', 'DASH'], ['swap2', 'Digit3'], ['swap3', 'Digit4'], ['pack', '', 'PACK'], ['full', '', 'Full screen']];
+  const icon = name => `<i class="icon" style="background-image:url(ui/${name}.png)"></i>`;
+  const BUTTONS = [['act0', 'KeyJ'], ['act1', 'KeyK'], ['dash', 'Space', 'Dash'], ['swap2', 'Digit3'], ['swap3', 'Digit4'], ['pack', '', 'Pack'], ['full', '', 'Full screen']];
 
   // key(code, down) is the page's own keyboard handling; onLayout(playing) hears when the arena takes over the screen.
   api.bind = (key, onLayout) => {
     const pad = document.createElement('div');
     pad.className = 'pad';
-    pad.innerHTML = '<p>TURN SIDEWAYS FOR A BIGGER VIEW</p><div class="stick"><i></i></div>' + BUTTONS.map(([name, , text]) => `<button type="button" class="${name}" tabindex="-1" aria-label="${text || ''}">${ICONS[name] || '<span class="art"></span>'}${name === 'dash' || name === 'pack' ? `<b>${text}</b>` : '<b></b>'}</button>`).join('');
+    pad.innerHTML = '<p>Turn sideways for a bigger view</p><div class="stick"><i></i></div>' + BUTTONS.map(([name, , text]) => `<button type="button" class="${name}" tabindex="-1" aria-label="${text || ''}">${icon(text ? name : 'sword')}<b></b></button>`).join('');
     document.querySelector('.shell').append(pad);
     const stick = pad.querySelector('.stick'), knob = stick.firstChild, fx = document.querySelector('.fx'), fxHome = fx.nextSibling, pages = ['lobby', 'room', 'result'].map($);
     const shown = el => el.classList.contains('show'), packOpen = () => shown($('pack-overlay'));
@@ -128,10 +118,10 @@ globalThis.HeirTouch = (() => {
     matchMedia('(orientation:portrait)').addEventListener('change', letGo);
 
     // Which item each button holds.
-    api.show = (hand, label) => hand.forEach((item, i) => {
-      const button = pad.querySelector(i < 2 ? '.act' + i : '.swap' + i), text = label(item);
-      button.querySelector('.art').innerHTML = ICONS[item];
-      button.querySelector('b').textContent = text;
+    api.show = (hand, nameOf, count) => hand.forEach((item, i) => {
+      const button = pad.querySelector(i < 2 ? '.act' + i : '.swap' + i), text = nameOf(item);
+      button.querySelector('.icon').style.backgroundImage = `url(ui/${item}.png)`;
+      button.querySelector('b').textContent = count(item);
       button.setAttribute('aria-label', i < 2 ? text : 'Swap to ' + text);
     });
     refresh();
