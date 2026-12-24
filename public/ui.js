@@ -160,6 +160,36 @@ globalThis.HeirUI = (() => {
     if ($('clock-line').textContent !== text) $('clock-line').textContent = text;
   };
 
+  // --- Over a menu ------------------------------------------------------------------------------------------------
+  // Covers a page's panel with a line of text and choices: waiting for a room, trouble, or a question. The panel keeps
+  // its size and its own buttons cannot be reached meanwhile. gate is 'moving', 'shut' or left out. null uncovers.
+  // choices: [{ label, act, main, escape }], escape being the one the Escape key takes.
+  let escape = null;
+  api.cover = (page, what) => {
+    const panel = $(page).querySelector('.panel');
+    panel.querySelector('.cover')?.remove();
+    panel.classList.toggle('covered', !!what);
+    escape = null;
+    if (!what) return;
+    const el = make('div', 'cover'), text = make('p', what.problem ? 'problem' : '', what.text), row = make('div', 'choices');
+    if (what.gate) el.append(make('i', 'gate ' + what.gate));
+    for (const choice of what.choices) {
+      const button = make('button', choice.main ? 'main' : '', choice.label);
+      button.type = 'button';
+      button.onclick = choice.act;
+      row.append(button);
+      if (choice.escape) escape = choice.act;
+    }
+    text.setAttribute('role', 'status');
+    el.append(text, row);
+    // Takes the focus itself, so a second Enter meant for the button before it does not press one of these.
+    el.tabIndex = -1;
+    panel.append(el);
+    el.focus({ preventScroll: true });
+    return { say: line => { text.textContent = line; } };
+  };
+  addEventListener('keydown', e => { if (e.code === 'Escape' && $('options').hidden) escape?.(); });
+
   // --- Options ----------------------------------------------------------------------------------------------------
   api.options = open => {
     const button = $('open-options'), panel = $('options');

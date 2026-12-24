@@ -38,13 +38,14 @@ input:not([type=range]){width:100%;min-width:0;min-height:44px;border:solid tran
 :focus-visible{outline:calc(2*var(--u)) solid var(--ink);outline-offset:var(--u);box-shadow:0 0 0 var(--u) var(--gold)}
 input:not([type=range]):focus{outline:calc(1.5*var(--u)) solid #e66a3a;outline-offset:calc(-1*var(--u));box-shadow:none}
 /* Fetch the pressed and lit pictures early, so the first press does not blink. */
-body::after{content:"";position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;background:url(ui/stone-lit.png),url(ui/stone-in.png),url(ui/stone-off.png),url(ui/wood-lit.png),url(ui/wood-in.png)}
+body::after{content:"";position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;background:url(ui/stone-lit.png),url(ui/stone-in.png),url(ui/stone-off.png),url(ui/wood-lit.png),url(ui/wood-in.png),url(ui/gate.png)}
 
 /* --- Menus ----------------------------------------------------------------------------------------------- */
 .overlay{position:absolute;inset:0;z-index:8;display:none;overflow:auto;padding:24px;background:#141b1b99}
 .overlay.show{display:flex}
 .frame:has(.overlay.show) .hotbar,.frame:has(.scene.show) :is(.hud,.clock){visibility:hidden}
 .scene{background:#adbb3a url(ui/title.png) 0 20%/cover}
+.menu .panel,.panel.menu{position:relative}
 .menu{margin:auto;width:400px;flex:none;text-align:center}
 .scene .menu{margin-right:8%}
 .menu .panel{display:grid;gap:calc(5*var(--u))}
@@ -74,6 +75,20 @@ h2{margin:0;font:400 var(--title)/1 'Jacquard 24',serif;color:var(--wood);overfl
 .rename .icon{width:22px;height:22px;align-self:end}
 @media(hover:hover){.rename:hover{color:var(--wood)}}
 .roster input{grid-row:1/3;margin-left:-4px;width:calc(100% + 4px);font-size:var(--small)}
+/* Leaving is always there, but never the loudest thing in the room. */
+.leave .icon{background-image:url(ui/back.png)}
+.panel .leave,.panel .leave:active{position:absolute;left:calc(1*var(--u));top:calc(-2*var(--u));display:flex;align-items:center;gap:4px;min-width:44px;min-height:48px;padding:0 8px 0 4px;border:0;border-image:none;font-size:var(--small);line-height:1.2;color:var(--wood)}
+.panel .leave:active{translate:0 2px}
+@media(hover:hover){.leave:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}}
+/* Waiting, trouble and questions lie over the panel, which keeps its size. */
+.covered>:not(.cover){visibility:hidden}
+.panel>.cover{position:absolute;inset:0;grid-area:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(5*var(--u));padding:0 calc(4*var(--u));outline:0;box-shadow:none}
+.cover p{margin:0;min-height:1.2em;color:var(--wood);text-wrap:balance}
+.cover p.problem{color:var(--problem)}
+.choices{display:flex;gap:calc(3*var(--u));width:100%;justify-content:center}
+.choices button{flex:0 1 50%;padding-inline:0;white-space:nowrap}
+.gate{flex:none;width:calc(40*var(--u));height:calc(36*var(--u));background:url(ui/gate.png) 0 0/1000% 100%;image-rendering:pixelated}
+.gate.moving{background-position-x:55.5556%}
 .victor{width:calc(48*var(--u));height:calc(48*var(--u));margin:0 auto;background:var(--sheet) calc(-3*48*var(--u)) calc(-5*48*var(--u))/calc(9*48*var(--u))}
 .victor+h2{font-size:86px;line-height:.8;padding-bottom:.1em}
 #winner{overflow-wrap:anywhere}
@@ -151,10 +166,13 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;box-sizing:border-box
   .hurt .hearts,.hurt .face{animation:knock .28s steps(1)}
   .low .hearts{animation:throb 1s steps(1) infinite}
   .overlay.show .panel{animation:drop .22s cubic-bezier(.2,.8,.3,1)}
+  /* The slowing down at both ends is drawn into the pictures. */
+  .gate.moving{animation:gate 1.1s steps(10,jump-none) infinite alternate}
   .bow-charge.full .bow-charge-track{animation:knock .2s steps(1)}
 }
 @keyframes knock{0%{translate:4px}25%{translate:-4px}50%{translate:2px}75%{translate:-2px}}
 @keyframes throb{0%{translate:0}50%{translate:0 -2px}}
+@keyframes gate{from{background-position-x:0}to{background-position-x:100%}}
 @keyframes drop{from{translate:0 -16px;opacity:0}}
 
 /* --- Windows too small to lay things over the arena ----------------------------------------------------------- */
