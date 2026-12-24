@@ -6,7 +6,7 @@ globalThis.HeirRoom = (() => {
   const IDLE_MS = 1000;     // silent this long: let go of their buttons instead of freezing them mid-swing
   const REWIND_MS = 400;    // furthest back a sword swing may be judged
   const MAX_RUNS = 300;
-  const AFK = [0, 1];
+  const AFK = [0, 1], SPARE = 20; // letting go must not use up the steps they need to catch up when they return
 
   // A room for up to four. It has the last word on hits, deaths and the winner, and runs in the host's browser.
   // It knows nothing about how messages travel: a sock is { send(raw), fast(raw) }, where fast may lose messages.
@@ -54,7 +54,7 @@ globalThis.HeirRoom = (() => {
     // Same people, fresh match.
     reset() {
       this.winner = null; this.projectiles = [];
-      for (const p of this.players.values()) Object.assign(p, spawn(p.color), { hp: 100, lives: 3, trail: [] });
+      for (const p of this.players.values()) Object.assign(p, spawn(p.color), { hp: 100, lives: 3, trail: [], heardAt: Date.now() });
     }
 
     remove(ws) {
@@ -113,7 +113,7 @@ globalThis.HeirRoom = (() => {
       if (!this.winner) {
         for (const p of all) {
           if (p.dead && p.lives > 0 && now >= p.deadUntil) { p.dead = false; p.hp = 100; p.x = 350 + Math.random() * 260; p.y = 170 + Math.random() * 200; p.trail = []; }
-          if (now - p.heardAt > IDLE_MS) { this.bank(p); this.advance(p, Math.floor(p.banked), ...AFK); }
+          if (now - p.heardAt > IDLE_MS) { this.bank(p); this.advance(p, Math.floor(p.banked) - SPARE, ...AFK); }
         }
         for (const shot of this.projectiles) {
           shot.life-=dt;shot.x+=shot.dx*shot.speed*dt;shot.y+=shot.dy*shot.speed*dt;

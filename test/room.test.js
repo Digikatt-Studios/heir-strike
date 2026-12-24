@@ -87,3 +87,11 @@ test('a match with a new rival starts at full health', t => {
   start();
   assert.deepEqual([me(a).hp, me(a).lives], [100, 3]);
 });
+
+test('steps held up on the way still count after a wait in the lobby', t => {
+  const { heirs: [a], start, play, wait, me } = setup(t);
+  wait(5000); start(); wait(33); wait(150);
+  const x = me(a).x;
+  play(a, 12, BITS.right); play(a, 12, BITS.right);
+  assert.ok(Math.abs(me(a).x - x - 112 * 24 / 60) < 1e-6);
+});
