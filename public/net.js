@@ -15,7 +15,7 @@
   const PING_MS = 1000;
   const SILENT_MS = 8000;
   const LAST_WORDS_MS = 300; // time for a goodbye to get out before the connection is torn down
-  const P2P_TIMEOUT = 5000;
+  const P2P_TIMEOUT = 10000; // usually 2 s, but lost packets while connecting cost a second or more each
   const RELAY_TIMEOUT = 6000;
   const HOST_TIMEOUT = 8000;
   const SECOND_OPINION_MS = 1500; // how long the slower of broker/relay gets to say the code is taken
