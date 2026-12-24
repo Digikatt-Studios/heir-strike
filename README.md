@@ -11,11 +11,11 @@ A browser party arena prototype for up to four players. Rooms use a five-charact
 - J or left click: attack / hold and release to charge the bow
 - K or right click: hold the shield
 
-On a phone or tablet: the left thumb moves (push far to sprint), the right thumb has the two items in hand, dash, and two buttons that swap in the other items. PACK picks the items and holds the shake, flash and volume sliders.
+On a phone or tablet: the left thumb moves (push far to sprint), the right thumb has the two items in hand, dash, and two buttons that swap in the other items. PACK picks the items and holds the shake, flash and volume sliders. With a keyboard, those are behind the gear button, next to the full list of keys.
 
 ## How online play works
 
-Whoever creates the room runs the match in their own browser; the others connect straight to it with PeerJS (WebRTC). PeerJS's public broker introduces the browsers and Google's STUN server helps them find each other. When a direct connection is not possible, that player goes through the relay in `src-worker.js` instead and the match shows `RELAYED`. The room closes when the host leaves.
+Whoever creates the room runs the match in their own browser; the others connect straight to it with PeerJS (WebRTC). PeerJS's public broker introduces the browsers and Google's STUN server helps them find each other. When a direct connection is not possible, that player goes through the relay in `src-worker.js` instead and the match shows `Relayed`. The room closes when the host leaves.
 
 | File | What it does |
 | --- | --- |
@@ -23,6 +23,8 @@ Whoever creates the room runs the match in their own browser; the others connect
 | `public/room.js` | The match: hits, deaths, winner. Runs in the host's browser. |
 | `public/net.js` | Connections: PeerJS first, then the relay. |
 | `public/index.html` | The page, drawing, input, solo practice and prediction. `index.html` in the root is a copy. |
+| `public/ui.js`, `ui.css` | The look: hearts, items, pack, room and result screens. |
+| `public/ui/` | Pictures and fonts. `tools/ui-art.py` draws the pictures from `tileset.png` and the character sheets. |
 | `public/touch.js`, `touch.css` | Touch controls and the phone layout. They press the same keys as a keyboard. |
 | `src-worker.js` | Serves the page and relays messages. No game rules. |
 
