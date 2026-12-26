@@ -34,6 +34,20 @@ globalThis.HeirSim = (() => {
     p.kx = fade(p.kx); p.ky = fade(p.ky);
   }
 
+  // A bomb lies on the floor tile under your feet and goes off over that tile and the eight around it, whoever is there.
+  // damage is a share of full health; carried is how many you have per life.
+  const BOMB = { fuse: 2, reach: 48, cooldown: .4, carried: 8, damage: .4 };
+  const FEET = 8, WALL = 54, TILE = 32;
+  const tile = v => WALL + Math.floor((v - WALL) / TILE) * TILE + TILE / 2;
+  const bombSpot = p => ({ x: tile(p.x), y: tile(p.y + FEET) });
+  const inBlast = (bomb, p) => Math.abs(p.x - bomb.x) <= BOMB.reach && Math.abs(p.y + FEET - bomb.y) <= BOMB.reach;
+  const blastPush = (bomb, p) => ({ dx: (p.x - bomb.x) || 1, dy: p.y - bomb.y });
+  // Whether p looks towards a spot, closely enough for a shield to stop what comes from there.
+  function facing(p, at) {
+    const dx = at.x - p.x, dy = at.y - p.y, [fx, fy] = dirs[p.face];
+    return (dx * fx + dy * fy) / Math.max(1, Math.hypot(dx, dy)) > .15;
+  }
+
   // Advances one player by 1/60 s. Returns what they set off: { swing } or { shot }, else null.
   function step(p, bits, slot) {
     const dt = STEP, held = key => (bits & BITS[key]) !== 0, attack = held('attack');
@@ -65,5 +79,5 @@ globalThis.HeirSim = (() => {
     return event;
   }
 
-  return { PROTOCOL, STEP, STEPS_PER_MS, dirs, clamp, BITS, pack, KNOCK, STUN, knock, slide, spawn, save, load, step };
+  return { PROTOCOL, STEP, STEPS_PER_MS, dirs, clamp, BITS, pack, KNOCK, STUN, knock, slide, BOMB, bombSpot, inBlast, blastPush, facing, spawn, save, load, step };
 })();

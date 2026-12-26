@@ -23,3 +23,29 @@ test('walls stop a push', () => {
   knock(p, null, Math.SQRT1_2, -Math.SQRT1_2, 'heavy');
   assert.deepEqual([settle(p).x, p.y], [890, 65]);
 });
+
+const { BOMB, bombSpot, inBlast, blastPush, facing } = globalThis.HeirSim;
+test('a bomb lies in the middle of the tile under your feet', () => {
+  assert.deepEqual(bombSpot({ x: 390, y: 270 }), { x: 390, y: 294 });
+  const { x, y } = bombSpot({ x: 401, y: 333 });
+  assert.deepEqual([(x - 54) % 32, (y - 54) % 32], [16, 16]);
+  assert.ok(Math.abs(x - 401) <= 16 && Math.abs(y - 341) <= 16);
+});
+
+test('the blast is a square of three tiles, measured at the feet', () => {
+  const bomb = { x: 400, y: 300 }, at = (x, y) => inBlast(bomb, { x, y: y - 8 });
+  assert.ok(at(448, 348) && at(352, 252));
+  assert.ok(!at(449, 300) && !at(400, 349));
+});
+
+test('a blast pushes away from the bomb, also when you stand right on it', () => {
+  const bomb = { x: 400, y: 300 };
+  assert.deepEqual(blastPush(bomb, { x: 390, y: 280 }), { dx: -10, dy: -20 });
+  assert.deepEqual(blastPush(bomb, { x: 400, y: 300 }), { dx: 1, dy: 0 });
+});
+
+test('a shield covers the side it faces', () => {
+  const p = { x: 400, y: 300, face: 1 };
+  assert.ok(facing(p, { x: 430, y: 310 }));
+  assert.ok(!facing(p, { x: 370, y: 300 }) && !facing(p, { x: 400, y: 330 }));
+});
