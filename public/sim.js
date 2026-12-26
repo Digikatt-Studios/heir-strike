@@ -18,6 +18,22 @@ globalThis.HeirSim = (() => {
   const FLAGS = new Set(FIELDS.filter(key => typeof spawn(0)[key] === 'boolean'));
   const load = saved => Object.fromEntries(FIELDS.map((key, i) => [key, FLAGS.has(key) ? !!saved[i] : saved[i]]));
 
+  // Being hit: a push that fades, and a moment in which you cannot act. Solo practice and online play share these.
+  // The push depends on how heavy the blow is, in pixels a second; it carries you about a twelfth of that.
+  const KNOCK = { light: 70, medium: 120, heavy: 190, block: 60 };
+  const KNOCK_FADE = 12, RECOIL = .3, STUN = .14;
+  // dx, dy is one long. Only a sword pushes back at whoever swung it: leave the attacker out otherwise.
+  function knock(victim, attacker, dx, dy, how) {
+    victim.kx = dx * KNOCK[how]; victim.ky = dy * KNOCK[how];
+    if (attacker) { attacker.kx = -victim.kx * RECOIL; attacker.ky = -victim.ky * RECOIL; }
+  }
+  function slide(p, dt, [left, right, top, bottom]) {
+    if (!p.kx && !p.ky) return;
+    p.x = clamp(p.x + p.kx * dt, left, right); p.y = clamp(p.y + p.ky * dt, top, bottom);
+    const fade = v => Math.abs(v *= Math.exp(-KNOCK_FADE * dt)) < 1 ? 0 : v;
+    p.kx = fade(p.kx); p.ky = fade(p.ky);
+  }
+
   // Advances one player by 1/60 s. Returns what they set off: { swing } or { shot }, else null.
   function step(p, bits, slot) {
     const dt = STEP, held = key => (bits & BITS[key]) !== 0, attack = held('attack');
@@ -49,5 +65,5 @@ globalThis.HeirSim = (() => {
     return event;
   }
 
-  return { PROTOCOL, STEP, STEPS_PER_MS, dirs, clamp, BITS, pack, spawn, save, load, step };
+  return { PROTOCOL, STEP, STEPS_PER_MS, dirs, clamp, BITS, pack, KNOCK, STUN, knock, slide, spawn, save, load, step };
 })();
