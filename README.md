@@ -17,9 +17,11 @@ On a phone or tablet: the left thumb moves (push far to sprint), the right thumb
 
 Whoever creates the room runs the match in their own browser; the others connect straight to it with PeerJS (WebRTC). PeerJS's public broker introduces the browsers and Google's STUN server helps them find each other. When a direct connection is not possible, that player goes through the relay in `src-worker.js` instead and the match shows `Relayed`. The room closes when the host leaves.
 
+Knockback and bombs follow the same rules online as in solo. A bomb lies under your feet for two seconds, then hits everyone within a tile, you too. You carry eight, and get them back with each new life.
+
 | File | What it does |
 | --- | --- |
-| `public/sim.js` | How one player moves and uses items, in fixed 1/60 s steps. Host and guests run the same code. |
+| `public/sim.js` | How one player moves and uses items, in fixed 1/60 s steps. Host and guests run the same code. Also the push of a blow and how bombs work, for online and solo. |
 | `public/room.js` | The match: hits, deaths, winner. Runs in the host's browser. |
 | `public/net.js` | Connections: PeerJS first, then the relay. |
 | `public/index.html` | The page, drawing, input, solo practice and prediction. `index.html` in the root is a copy. |
